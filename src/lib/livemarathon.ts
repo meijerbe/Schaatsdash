@@ -1,0 +1,211 @@
+import { parseTime } from "./format.js";
+import type { RaceSnapshot, Standing } from "./schema";
+
+/**
+ * Koppeling met livemarathon.schaatsen.nl. De site is een Meteor-app; de data komt via DDP
+ * (Meteor's websocket-protocol). Publicaties (vastgesteld 19-12-2026):
+ *   tracks.public                      → collectie "tracks"  (_id = baannaam)
+ *   races.inTrack  { trackId }         → collectie "races"   (_id = baannaam)
+ *   stand.inTrack  { trackId }         → collectie "stand"   (één document per rijder)
+ * Werkt met de globale WebSocket (browser én Node 22+), zonder extra afhankelijkheden.
+ */
+
+export const LM_URL = "wss://livemarathon.schaatsen.nl/websocket";
+
+type Doc = Record<string, unknown> & { _id: string };
+export type Collections = Map<string, Map<string, Doc>>;
+
+export interface DdpOptions {
+  url?: string;
+  track: string;
+  onChange: (cols: Collections) => void;
+  onStatus?: (s: "connecting" | "connected" | "ready" | "closed" | "error", detail?: string) => void;
+}
+
+/** Minimale DDP-client: verbinden, abonneren, collecties bijhouden, automatisch herverbinden. */
+export class DdpClient {
+  private ws: WebSocket | null = null;
+  private cols: Collections = new Map();
+  private pendingSubs = new Set<string>();
+  private retry = 0;
+  private stopped = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  constructor(private o: DdpOptions) {}
+
+  start() {
+    this.stopped = false;
+    this.open();
+    return this;
+  }
+
+  stop() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    this.ws?.close();
+  }
+
+  private open() {
+    this.o.onStatus?.("connecting");
+    const ws = new WebSocket(this.o.url ?? LM_URL);
+    this.ws = ws;
+    ws.onopen = () => ws.send(JSON.stringify({ msg: "connect", version: "1", support: ["1", "pre2", "pre1"] }));
+    ws.onerror = () => this.o.onStatus?.("error", "websocket-fout");
+    ws.onclose = () => {
+      this.o.onStatus?.("closed");
+      if (this.stopped) return;
+      this.timer = setTimeout(() => this.open(), Math.min(30_000, 1000 * 2 ** this.retry++));
+    };
+    ws.onmessage = (ev) => this.handle(JSON.parse(String(ev.data)));
+  }
+
+  private send(m: unknown) {
+    this.ws?.send(JSON.stringify(m));
+  }
+
+  private handle(m: Record<string, unknown>) {
+    switch (m.msg) {
+      case "connected": {
+        this.retry = 0;
+        this.cols = new Map();
+        this.o.onStatus?.("connected");
+        const p = { trackId: this.o.track };
+        const subs: [string, unknown[]][] = [["tracks.public", []], ["races.inTrack", [p]], ["stand.inTrack", [p]]];
+        subs.forEach(([name, params], i) => {
+          const id = `s${i}`;
+          this.pendingSubs.add(id);
+          this.send({ msg: "sub", id, name, params });
+        });
+        break;
+      }
+      case "ping":
+        this.send({ msg: "pong", ...(m.id ? { id: m.id } : {}) });
+        break;
+      case "ready":
+        (m.subs as string[]).forEach((s) => this.pendingSubs.delete(s));
+        if (!this.pendingSubs.size) {
+          this.o.onStatus?.("ready");
+          this.o.onChange(this.cols);
+        }
+        break;
+      case "nosub":
+        this.o.onStatus?.("error", `abonnement geweigerd: ${JSON.stringify(m.error ?? m.id)}`);
+        break;
+      case "added":
+      case "changed":
+      case "removed": {
+        const col = this.cols.get(m.collection as string) ?? new Map<string, Doc>();
+        this.cols.set(m.collection as string, col);
+        const id = m.id as string;
+        if (m.msg === "removed") col.delete(id);
+        else {
+          const doc: Doc = { ...(col.get(id) ?? { _id: id }), ...((m.fields as object) ?? {}) };
+          for (const k of (m.cleared as string[]) ?? []) delete doc[k];
+          col.set(id, doc);
+        }
+        if (!this.pendingSubs.size) this.o.onChange(this.cols);
+        break;
+      }
+    }
+  }
+}
+
+const n = (v: unknown) => (v == null || v === "" ? null : Number(String(v).replace(",", ".")));
+const str = (v: unknown) => (v == null || v === "" ? null : String(v));
+
+/** Zet de Meteor-collecties om naar het genormaliseerde snapshot-model. */
+export function toSnapshot(cols: Collections, track: string): RaceSnapshot | null {
+  const race = cols.get("races")?.get(track);
+  const info = cols.get("tracks")?.get(track);
+  const docs = [...(cols.get("stand")?.values() ?? [])].filter((d) => !d.trackId || d.trackId === track);
+  if (!race && !docs.length) return null;
+
+  // Zelfde volgorde als de site: meeste ronden, dan meeste meters (multilus), dan laagste tijd
+  docs.sort(
+    (a, b) =>
+      (n(b.AantalRonden) ?? 0) - (n(a.AantalRonden) ?? 0) ||
+      (n(b.Meter) ?? 0) - (n(a.Meter) ?? 0) ||
+      (n(a.TijdSort) ?? Infinity) - (n(b.TijdSort) ?? Infinity),
+  );
+  const maxLaps = n(docs[0]?.AantalRonden) ?? 0;
+  const leaderMs = n(docs[0]?.TijdSort);
+
+  const standings: Standing[] = docs.map((d, i) => {
+    const laps = n(d.AantalRonden) ?? 0;
+    const ms = n(d.TijdSort);
+    const prev = docs[i - 1];
+    const lapsDown = maxLaps - laps;
+    const gap = i === 0 || lapsDown || ms == null || leaderMs == null ? null : (ms - leaderMs) / 1000;
+    const prevMs = prev ? n(prev.TijdSort) : null;
+    const d2 = prev && n(prev.AantalRonden) === laps && ms != null && prevMs != null ? (ms - prevMs) / 1000 : null;
+    return {
+      pos: i + 1,
+      nr: n(d.Shownummer) ?? n(d.Beennummer) ?? 0,
+      name: String(d.Naam ?? ""),
+      laps,
+      time: ms != null ? ms / 1000 : parseTime(str(d.Tijd)),
+      gap,
+      lapsDown,
+      // De site toont "Verschil" alleen bij een gat van ≥ 1 s naar de rijder ervoor
+      diffAhead: d2 != null && d2 >= 1 ? +d2.toFixed(3) : null,
+      lastLap: parseTime(str(d.Lap)),
+      best: parseTime(str(d.Fastest)),
+      points: n(d.Punten),
+      finished: d.Finished === true,
+      breakaway: n(d.Groep) || undefined,
+    };
+  });
+
+  const date = str(info?.datumTijd);
+  const fastestNr = n(race?.SnelsteRondeBeennummer);
+  return {
+    capturedAt: new Date().toISOString(),
+    source: "live",
+    race: {
+      track,
+      title: str(info?.naam) ? `${track} - ${info!.naam}` : track,
+      subtitle: info
+        ? [info.categorie, info.competitie, date && new Date(date).toLocaleDateString("nl-NL")].filter(Boolean).join(" - ")
+        : null,
+      lapsTotal: n(race?.TotaalAantalRonden),
+      lapsToGo: n(race?.RondebordRonden),
+      duration: parseTime(str(race?.RaceTime)),
+      lapLength: n(race?.RondeLengte),
+    },
+    standings,
+    riders: docs.map((d) => ({ nr: n(d.Shownummer) ?? 0, name: String(d.Naam ?? ""), sponsor: str(d.Sponsor) })),
+    stats: {
+      avgLap: parseTime(str(race?.GemiddeldeRondeTijd)),
+      fastestLap:
+        race?.SnelsteRondeTijd && fastestNr != null
+          ? { time: parseTime(str(race.SnelsteRondeTijd))!, nr: fastestNr, lap: n(race.SnelsteRondeNr) }
+          : null,
+      started: n(race?.NrRijders),
+      active: n(race?.NrRijdersActief),
+    },
+  };
+}
+
+/** Lijst van banen met hun actuele wedstrijd (uit "tracks.public"). */
+export function toTracks(cols: Collections) {
+  return [...(cols.get("tracks")?.values() ?? [])]
+    .map((t) => ({ id: t._id, name: str(t.naam), category: str(t.categorie), date: str(t.datumTijd) }))
+    .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+}
+
+/** Eenmalig ophalen: verbinden, wachten tot alle abonnementen klaar zijn, snapshot teruggeven. */
+export function fetchOnce(track: string, timeoutMs = 8000, url?: string): Promise<RaceSnapshot> {
+  return new Promise((resolve, reject) => {
+    const c = new DdpClient({
+      url,
+      track,
+      onChange: (cols) => {
+        const s = toSnapshot(cols, track);
+        clearTimeout(t);
+        c.stop();
+        s ? resolve(s) : reject(new Error(`Geen wedstrijd gevonden voor baan "${track}"`));
+      },
+    });
+    const t = setTimeout(() => { c.stop(); reject(new Error("Time-out bij verbinden met livemarathon")); }, timeoutMs);
+    c.start();
+  });
+}

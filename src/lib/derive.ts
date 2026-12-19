@@ -1,0 +1,225 @@
+import type { RaceSnapshot, Rider, Standing } from "./schema";
+
+export type GroupKind = "kop" | "achtervolging" | "peloton" | "achter" | "gelost";
+
+export interface RaceGroup {
+  id: number;
+  kind: GroupKind;
+  label: string;
+  members: Standing[];
+  lapsDown: number;
+  /** Achterstand van de eerste rijder in de groep op de leider (s); null bij ronde-achterstand */
+  gap: number | null;
+}
+
+/**
+ * Groepsindeling zoals de bron die aangeeft: een nieuwe groep begint waar
+ * "Verschil" (gat naar de rijder ervoor) is ingevuld, of waar de ronde-achterstand wisselt.
+ * Een minimum gat (s) kan extra breuken forceren als de bron geen verschil invult.
+ */
+export function deriveGroups(standings: Standing[], minGap = 1.0): RaceGroup[] {
+  const rows = [...standings].sort((a, b) => a.pos - b.pos);
+  const raw: Standing[][] = [];
+  rows.forEach((r, i) => {
+    const prev = rows[i - 1];
+    const gapBreak =
+      prev && r.gap != null && prev.lapsDown === r.lapsDown &&
+      (r.gap - (prev.gap ?? 0)) >= minGap;
+    if (!prev || r.diffAhead != null || r.lapsDown !== prev.lapsDown || gapBreak) raw.push([r]);
+    else raw[raw.length - 1].push(r);
+  });
+
+  const pelotonIdx = raw.reduce((best, g, i) => (g.length > raw[best].length ? i : best), 0);
+  // Losse rijders achter het peloton met meer ronde-achterstand samenvoegen tot één "Gelost"-groep
+  const pelLaps = raw[pelotonIdx]?.[0].lapsDown ?? 0;
+  const firstLost = raw.findIndex((g, i) => i > pelotonIdx && g[0].lapsDown > pelLaps);
+  if (firstLost > 0) raw.splice(firstLost, raw.length - firstLost, raw.slice(firstLost).flat());
+  let chaseNo = 0;
+
+  return raw.map((members, i) => {
+    const first = members[0];
+    let kind: GroupKind;
+    if (i === 0) kind = "kop";
+    else if (i === pelotonIdx && members.length >= 5) kind = "peloton";
+    else if (i < pelotonIdx) kind = "achtervolging";
+    else kind = first.lapsDown > raw[pelotonIdx][0].lapsDown ? "gelost" : "achter";
+
+    let label: string;
+    if (kind === "kop") label = members.length === 1 ? "Solo kop" : `Kopgroep (${members.length})`;
+    else if (kind === "peloton") label = `Peloton (${members.length})`;
+    else if (kind === "achtervolging") label = `Achtervolging ${++chaseNo} (${members.length})`;
+    else label = `${kind === "gelost" ? "Gelost" : "Achter peloton"} (${members.length})`;
+
+    return { id: i, kind, label, members, lapsDown: first.lapsDown, gap: first.gap };
+  });
+}
+
+export interface TeamRow {
+  sponsor: string;
+  riders: number;
+  inFront: number;
+  bestPos: number;
+  names: string[];
+}
+
+/** Ploegoverzicht: hoeveel rijders per sponsor, en hoeveel daarvan in de kopgroep zitten. */
+export function deriveTeams(standings: Standing[], riders: Rider[], groups: RaceGroup[]): TeamRow[] {
+  const sponsorOf = new Map(riders.map((r) => [r.nr, r.sponsor?.trim() || "Zonder ploeg"]));
+  const front = new Set(groups[0]?.members.map((m) => m.nr) ?? []);
+  const map = new Map<string, TeamRow>();
+  for (const s of standings) {
+    const sp = sponsorOf.get(s.nr) ?? "Onbekend";
+    const row = map.get(sp) ?? { sponsor: sp, riders: 0, inFront: 0, bestPos: Infinity, names: [] };
+    row.riders++;
+    if (front.has(s.nr)) row.inFront++;
+    row.bestPos = Math.min(row.bestPos, s.pos);
+    row.names.push(s.name);
+    map.set(sp, row);
+  }
+  return [...map.values()].sort((a, b) => b.inFront - a.inFront || a.bestPos - b.bestPos);
+}
+
+export interface LapPoint {
+  lap: number;
+  /** Totale tijd bij passage */
+  time: number | null;
+  lapTime: number | null;
+  pos: number;
+}
+
+/**
+ * Rondehistorie per rijder, opgebouwd uit opeenvolgende snapshots.
+ * De bron toont alleen de actuele toestand; historie ontstaat pas door te blijven pollen.
+ */
+export function deriveLapHistory(snapshots: RaceSnapshot[]): Map<number, LapPoint[]> {
+  const byRider = new Map<number, Map<number, LapPoint>>();
+  for (const snap of snapshots) {
+    for (const s of snap.standings) {
+      const m = byRider.get(s.nr) ?? new Map<number, LapPoint>();
+      m.set(s.laps, { lap: s.laps, time: s.time, lapTime: s.lastLap, pos: s.pos });
+      byRider.set(s.nr, m);
+    }
+  }
+  const out = new Map<number, LapPoint[]>();
+  byRider.forEach((m, nr) => out.set(nr, [...m.values()].sort((a, b) => a.lap - b.lap)));
+  return out;
+}
+
+/** Achterstand op de snelste passage per ronde (s), per gevolgde rijder. */
+export function gapByLap(history: Map<number, LapPoint[]>, nrs: number[]) {
+  const best = new Map<number, number>();
+  history.forEach((pts) =>
+    pts.forEach((p) => {
+      if (p.time != null) best.set(p.lap, Math.min(best.get(p.lap) ?? Infinity, p.time));
+    }),
+  );
+  const laps = [...best.keys()].sort((a, b) => a - b);
+  return laps.map((lap) => {
+    const row: Record<string, number | null> = { lap };
+    for (const nr of nrs) {
+      const p = history.get(nr)?.find((x) => x.lap === lap);
+      row[`r${nr}`] = p?.time != null ? +(p.time - best.get(lap)!).toFixed(3) : null;
+    }
+    return row;
+  });
+}
+
+/** Eenvoudige hash om identieke snapshots niet dubbel op te slaan. */
+export function snapshotFingerprint(s: RaceSnapshot): string {
+  return s.standings.map((r) => `${r.nr}:${r.laps}:${r.time ?? ""}`).join("|");
+}
+
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b), m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/**
+ * Tempo per ronde: snelste en mediane rondetijd van alle rijders die die ronde reden.
+ * Een dalende mediaan = het peloton versnelt (jacht, aanval); een uitschieter van de snelste = demarrage.
+ */
+export function lapTempo(history: Map<number, LapPoint[]>, minRiders = 5) {
+  const byLap = new Map<number, number[]>();
+  history.forEach((pts) =>
+    pts.forEach((p) => {
+      if (p.lapTime != null && p.lapTime > 20 && p.lapTime < 60) {
+        const l = byLap.get(p.lap) ?? [];
+        l.push(p.lapTime);
+        byLap.set(p.lap, l);
+      }
+    }),
+  );
+  return [...byLap.entries()]
+    .filter(([, l]) => l.length >= minRiders)
+    .sort((a, b) => a[0] - b[0])
+    .map(([lap, l]) => ({ lap, snelste: +Math.min(...l).toFixed(3), mediaan: +median(l)!.toFixed(3) }));
+}
+
+/**
+ * Voorsprong per ronde: per ronde de passages op tijd sorteren, groepen splitsen bij gaten ≥ minGap,
+ * en de achterstand van de kop van de grootste groep (het peloton) op de eerste passage nemen.
+ * Alleen rondes waarin minstens de helft van het veld gepasseerd is.
+ */
+export function frontLead(history: Map<number, LapPoint[]>, minGap = 1) {
+  const byLap = new Map<number, number[]>();
+  history.forEach((pts) => pts.forEach((p) => {
+    if (p.time == null) return;
+    const l = byLap.get(p.lap) ?? [];
+    l.push(p.time);
+    byLap.set(p.lap, l);
+  }));
+  const field = history.size;
+  return [...byLap.entries()]
+    .filter(([, l]) => l.length >= Math.max(5, field / 2))
+    .sort((a, b) => a[0] - b[0])
+    .map(([lap, ts]) => {
+      ts.sort((a, b) => a - b);
+      const groups: number[][] = [[ts[0]]];
+      for (let i = 1; i < ts.length; i++) {
+        if (ts[i] - ts[i - 1] >= minGap) groups.push([ts[i]]);
+        else groups[groups.length - 1].push(ts[i]);
+      }
+      const pel = groups.reduce((b, g) => (g.length > b.length ? g : b), groups[0]);
+      return { lap, voorsprong: +(pel[0] - ts[0]).toFixed(2), kopgroep: groups[0] === pel ? 0 : groups[0].length };
+    });
+}
+
+/**
+ * Corrigeert de "ronde-achterstand" van de bron. Zodra de leider over de streep gaat, telt de bron
+ * iedereen die nog niet gepasseerd is als "1 rnd" achter — ook een peloton op 5 s. Hier rekenen we
+ * de achterstand uit op de passage van de leider in dezelfde ronde als de rijder:
+ *   gap = tijd rijder (ronde L) − tijd leider (ronde L)
+ * De leidertijd in ronde L komt uit de historie, of wordt geschat met zijn laatste rondetijd.
+ * Pas bij een gap ≥ één rondetijd is een rijder echt een ronde (of meer) achter.
+ */
+export function correctGaps(standings: Standing[], history?: Map<number, LapPoint[]>, minGap = 1): Standing[] {
+  if (!standings.length) return standings;
+  const leader = [...standings].sort((a, b) => b.laps - a.laps || (a.time ?? Infinity) - (b.time ?? Infinity))[0];
+  if (leader.time == null) return standings;
+  const lt = leader.lastLap && leader.lastLap > 15 ? leader.lastLap : 30;
+  const hist = new Map((history?.get(leader.nr) ?? []).map((p) => [p.lap, p.time]));
+  // Snelste passage per ronde over het hele veld (robuust als de leider wisselt)
+  const best = new Map<number, number>();
+  history?.forEach((pts) => pts.forEach((p) => { if (p.time != null) best.set(p.lap, Math.min(best.get(p.lap) ?? Infinity, p.time)); }));
+  const latest = Math.max(...standings.map((s) => s.time ?? 0));
+  const leaderAt = (lap: number) =>
+    best.get(lap) ?? hist.get(lap) ?? leader.time! - (leader.laps - lap) * lt;
+
+  const rows = standings.map((s) => {
+    if (s.time == null) return { ...s, est: Infinity };
+    const raw = s.time - leaderAt(s.laps);
+    const down = leader.laps - s.laps;
+    // Echte ronde-achterstand: hoeveel volle rondetijden zit hij achter de leider?
+    // Alleen als hij ook binnen ~een ronde weer langs moet komen (anders is hij gestopt of echt gedubbeld)
+    const lapsDown = down === 1 && raw >= 0 && raw < lt * 0.9 && latest - s.time < lt * 1.2 ? 0 : down;
+    const est = lapsDown ? lapsDown * 1000 + raw : raw;
+    return { ...s, lapsDown, gap: lapsDown ? null : Math.max(0, +raw.toFixed(3)), est };
+  });
+  rows.sort((a, b) => a.est - b.est);
+  return rows.map(({ est: _e, ...s }, i, arr) => {
+    const prev = arr[i - 1];
+    const d = prev && prev.lapsDown === s.lapsDown && s.gap != null && prev.gap != null ? s.gap - prev.gap : null;
+    return { ...s, pos: i + 1, gap: i === 0 ? null : s.gap, diffAhead: d != null && d >= minGap ? +d.toFixed(3) : null };
+  });
+}

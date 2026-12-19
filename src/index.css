@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Kleurrollen (referentiepalet uit de dataviz-skill). Lichte en donkere waarden zijn
+   apart gekozen en gevalideerd, niet automatisch omgedraaid. */
+:root {
+  color-scheme: light;
+  --bg: #f6f6f4;
+  --surface: #ffffff;
+  --surface-2: #f0f0ee;
+  --border: #e2e2df;
+  --text: #191919;
+  --text-2: #5f5f5f;
+  --grid: #e8e8e5;
+  --accent: #f45d00;           /* schaats-oranje, alleen voor UI-accent / gevolgde rijders */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --good: #0a8a2a;
+  --bad: #d33a3b;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f10;
+  --surface: #191919;
+  --surface-2: #222223;
+  --border: #2e2e30;
+  --text: #efefef;
+  --text-2: #9c9c9c;
+  --grid: #2a2a2c;
+  --accent: #ff7a26;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --good: #34c759;
+  --bad: #eb6263;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-ink: var(--text);
+  --color-ink-2: var(--text-2);
+  --color-accent: var(--accent);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-s1: var(--series-1);
+  --color-s2: var(--series-2);
+  --color-s3: var(--series-3);
+  --color-s4: var(--series-4);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html, body, #root { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1, "cv11" 1;
+  -webkit-font-smoothing: antialiased;
+}
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* Kort oplichten van een rij/kaart die net veranderde */
+@keyframes flash { from { background: color-mix(in oklab, var(--accent) 22%, transparent); } to { background: transparent; } }
+.flash { animation: flash 1.6s ease-out; }

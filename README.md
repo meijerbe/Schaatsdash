@@ -1,0 +1,64 @@
+# Schaatsdash
+
+Live analyse-dashboard voor marathonschaatsen (bron: livemarathon.schaatsen.nl), gemaakt als
+second screen naast de tv. Werkt per baan (`#/Breda`, `#/Den%20Haag`, …), dus voor elke wedstrijd.
+
+**Stack:** Vite 8 · React 19 · TypeScript · Tailwind CSS 4 · Recharts 3 · TanStack Table 8 · zod 4 ·
+Dexie 4 (IndexedDB) · lucide-react · eigen DDP-client (Meteor-protocol, geen extra dependency) · Vercel Functions.
+
+## Weergaven
+
+- **Live** – ronden te gaan, bovenaanzicht van de baan met geschatte posities ("Op het ijs"),
+  koerssituatie (groepen op achterstand), groepen met rijders en officiële uitlopers (U1–U3),
+  gevolgde rijders, sprintpunten, grootste positiewissels, wedstrijdcijfers.
+- **Analyse** – achterstand per rijder, rondetijd per positie, tempo per ronde (snelste/mediaan),
+  voorsprong eerste groep op peloton, achterstandsverloop van gevolgde rijders.
+- **Stand** – sorteerbare/zoekbare tabel, sterren om te volgen, export naar CSV/JSON (alle vastgelegde standen).
+- **Ploegen** – rijders per sponsor en hoeveel daarvan in de kopgroep.
+
+Tv-functies: donkere modus standaard, scherm blijft aan (Wake Lock), volledig scherm, auto-verversen (3–30 s),
+korte markering bij wijzigingen.
+
+## Databronnen
+
+livemarathon.schaatsen.nl is een Meteor-app; de data komt via **DDP** over
+`wss://livemarathon.schaatsen.nl/websocket` (`src/lib/livemarathon.ts`).
+
+| Publicatie | Parameters | Collectie | Inhoud |
+|---|---|---|---|
+| `tracks.public` | – | `tracks` | banen met actuele wedstrijd (naam, categorie, datum) |
+| `races.inTrack` | `{ trackId }` | `races` | ronden (totaal/rondebord), racetijd, snelste/gem. ronde, aantal rijders |
+| `stand.inTrack` | `{ trackId }` | `stand` | per rijder: `Shownummer`, `Naam`, `Sponsor`, `AantalRonden`, `TijdSort` (ms), `Lap`, `Fastest`, `Punten`, `Finished`, `Meter` |
+
+1. **Live, rechtstreeks** – de browser abonneert zich via DDP; elke passage komt als push binnen.
+2. **Live via server** – lukt de directe websocket niet binnen 10 s, dan pollt de app `/api/race?baan=…`
+   (Vercel Function die kort via DDP verbindt). Optioneel `LIVEMARATHON_WS_URL` om de URL te overschrijven.
+3. **Plakken** – tekst van de pagina (tab Stand/Rijders) of een JSON-export.
+4. **Demo** – twee echte standen van Breda, Marathon Cup 8 (19-12-2026).
+
+Opslag (IndexedDB): per rijder per ronde één passage, plus één stand per kopronde. Daarmee bouwt
+het achterstandsverloop zich op zolang een scherm meekijkt. De positieverschillen (▲/▼) zijn ten
+opzichte van de vorige kopronde.
+
+**Achterstandscorrectie:** zodra de leider over de streep gaat telt de bron iedereen die nog niet
+gepasseerd is als "1 rnd" achter. `correctGaps()` rekent de achterstand uit op de passage van de
+leider in dezelfde ronde; alleen bij ≥ 0,9 rondetijd (of een gestopte rijder) blijft het een ronde.
+
+**Op het ijs:** positie = (geschatte racetijd − laatste passage) / laatste rondetijd. Het is een prognose:
+de bron geeft alleen finishpassages (behalve bij multilus-banen, veld `Meter`). Groepen worden afgeleid uit gaten ≥ 1 s (zoals de kolom "Verschil" op de site).
+
+Testen zonder live wedstrijd: `VITE_LM_WS_URL=ws://localhost:8765 npm run dev` met een eigen mock-DDP-server.
+
+## Ontwikkelen en deployen
+
+```bash
+npm install
+npm run dev          # http://localhost:5173  (zonder API → plakken/demo)
+npm run build
+npx vercel           # of koppel de repo in Vercel; framework: Vite
+```
+
+## Mogelijke vervolgstappen
+
+- Server-side opnemen (Vercel Cron + Supabase) zodat historie ook bestaat als niemand meekijkt.
+- Sprint- en eindsprintpunten, zodra de bron die levert.
