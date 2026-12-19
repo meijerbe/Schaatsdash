@@ -17,6 +17,8 @@ export type Collections = Map<string, Map<string, Doc>>;
 
 export interface DdpOptions {
   url?: string;
+  /** Optioneel: ontvangt elk ruw DDP-bericht (debuggen) */
+  onRaw?: (dir: "in" | "out", m: unknown) => void;
   track: string;
   onChange: (cols: Collections) => void;
   onStatus?: (s: "connecting" | "connected" | "ready" | "closed" | "error", detail?: string) => void;
@@ -48,17 +50,22 @@ export class DdpClient {
     this.o.onStatus?.("connecting");
     const ws = new WebSocket(this.o.url ?? LM_URL);
     this.ws = ws;
-    ws.onopen = () => ws.send(JSON.stringify({ msg: "connect", version: "1", support: ["1", "pre2", "pre1"] }));
+    ws.onopen = () => this.send({ msg: "connect", version: "1", support: ["1", "pre2", "pre1"] });
     ws.onerror = () => this.o.onStatus?.("error", "websocket-fout");
     ws.onclose = () => {
       this.o.onStatus?.("closed");
       if (this.stopped) return;
       this.timer = setTimeout(() => this.open(), Math.min(30_000, 1000 * 2 ** this.retry++));
     };
-    ws.onmessage = (ev) => this.handle(JSON.parse(String(ev.data)));
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(String(ev.data));
+      this.o.onRaw?.("in", m);
+      this.handle(m);
+    };
   }
 
   private send(m: unknown) {
+    this.o.onRaw?.("out", m);
     this.ws?.send(JSON.stringify(m));
   }
 
@@ -208,5 +215,22 @@ export function fetchOnce(track: string, timeoutMs = 8000, url?: string): Promis
     });
     const t = setTimeout(() => { c.stop(); reject(new Error("Time-out bij verbinden met livemarathon")); }, timeoutMs);
     c.start();
+  });
+}
+
+/** Debug: verbind en verzamel de ruwe DDP-berichten gedurende `ms` milliseconden. */
+export function debugLog(track: string, ms = 5000, url?: string): Promise<unknown[]> {
+  return new Promise((resolve) => {
+    const log: unknown[] = [];
+    const c = new DdpClient({
+      url, track, onChange: () => {},
+      onRaw: (dir, m) => {
+        const mm = m as Record<string, unknown>;
+        // Documenten inkorten; tracks zijn er veel
+        if (mm.collection === "tracks") return;
+        log.push({ dir, ...mm, fields: mm.fields ? Object.keys(mm.fields as object) : undefined });
+      },
+    }).start();
+    setTimeout(() => { c.stop(); resolve(log.slice(0, 80)); }, ms);
   });
 }

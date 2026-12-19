@@ -3,11 +3,14 @@
  * livemarathon.schaatsen.nl kan verbinden. Verbindt kort via DDP, haalt de stand op en sluit.
  *   GET /api/race?baan=Breda  →  RaceSnapshot (JSON)
  */
-import { fetchOnce } from "../src/lib/livemarathon.js";
+import { debugLog, fetchOnce } from "../src/lib/livemarathon.js";
 
 export async function GET(req: Request): Promise<Response> {
   const baan = new URL(req.url).searchParams.get("baan");
   if (!baan) return json({ error: "Parameter 'baan' ontbreekt" }, 400);
+  if (new URL(req.url).searchParams.get("debug") === "1") {
+    return json(await debugLog(baan, 5000, process.env.LIVEMARATHON_WS_URL), 200);
+  }
   try {
     const snap = await fetchOnce(baan, 8000, process.env.LIVEMARATHON_WS_URL);
     return json(snap, 200, { "cache-control": "s-maxage=3, stale-while-revalidate=5" });
