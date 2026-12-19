@@ -199,21 +199,34 @@ export function toTracks(cols: Collections) {
     .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 }
 
-/** Eenmalig ophalen: verbinden, wachten tot alle abonnementen klaar zijn, snapshot teruggeven. */
+/**
+ * Eenmalig ophalen: verbinden en wachten tot de data binnen is.
+ * Let op: deze server stuurt "ready" vóór de documenten. Daarom wachten we na de laatste
+ * wijziging een korte stilte af (en minstens tot er rijders binnen zijn) voordat we teruggeven.
+ */
 export function fetchOnce(track: string, timeoutMs = 8000, url?: string): Promise<RaceSnapshot> {
   return new Promise((resolve, reject) => {
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    let last: Collections = new Map();
+    const finish = () => {
+      clearTimeout(t);
+      clearTimeout(quiet);
+      c.stop();
+      const s = toSnapshot(last, track);
+      const counts = [...last].map(([k, v]) => `${k}:${v.size}`).join(", ") || "geen data";
+      s ? resolve(s) : reject(new Error(`Geen wedstrijd gevonden voor baan "${track}" (${counts})`));
+    };
     const c = new DdpClient({
       url,
       track,
       onChange: (cols) => {
-        const s = toSnapshot(cols, track);
-        clearTimeout(t);
-        c.stop();
-        const counts = [...cols].map(([k, v]) => `${k}:${v.size}`).join(", ") || "geen data";
-        s ? resolve(s) : reject(new Error(`Geen wedstrijd gevonden voor baan "${track}" (${counts})`));
+        last = cols;
+        clearTimeout(quiet);
+        // Lange pauze zolang er nog geen stand is, daarna kort
+        quiet = setTimeout(finish, cols.get("stand")?.size ? 400 : 1500);
       },
     });
-    const t = setTimeout(() => { c.stop(); reject(new Error("Time-out bij verbinden met livemarathon")); }, timeoutMs);
+    const t = setTimeout(finish, timeoutMs);
     c.start();
   });
 }
