@@ -202,7 +202,8 @@ export function fetchOnce(track: string, timeoutMs = 8000, url?: string): Promis
         const s = toSnapshot(cols, track);
         clearTimeout(t);
         c.stop();
-        s ? resolve(s) : reject(new Error(`Geen wedstrijd gevonden voor baan "${track}"`));
+        const counts = [...cols].map(([k, v]) => `${k}:${v.size}`).join(", ") || "geen data";
+        s ? resolve(s) : reject(new Error(`Geen wedstrijd gevonden voor baan "${track}" (${counts})`));
       },
     });
     const t = setTimeout(() => { c.stop(); reject(new Error("Time-out bij verbinden met livemarathon")); }, timeoutMs);
