@@ -118,6 +118,11 @@ export class DdpClient {
 
 const n = (v: unknown) => (v == null || v === "" ? null : Number(String(v).replace(",", ".")));
 const str = (v: unknown) => (v == null || v === "" ? null : String(v));
+/** Meteor (EJSON) stuurt datums als { $date: ms }; geeft een ISO-string terug. */
+const date = (v: unknown): string | null => {
+  if (v && typeof v === "object" && "$date" in v) return new Date(Number((v as { $date: number }).$date)).toISOString();
+  return str(v);
+};
 
 /** Zet de Meteor-collecties om naar het genormaliseerde snapshot-model. */
 export function toSnapshot(cols: Collections, track: string): RaceSnapshot | null {
@@ -162,7 +167,7 @@ export function toSnapshot(cols: Collections, track: string): RaceSnapshot | nul
     };
   });
 
-  const date = str(info?.datumTijd);
+  const raceDate = date(info?.datumTijd);
   const fastestNr = n(race?.SnelsteRondeBeennummer);
   return {
     capturedAt: new Date().toISOString(),
@@ -171,7 +176,7 @@ export function toSnapshot(cols: Collections, track: string): RaceSnapshot | nul
       track,
       title: str(info?.naam) ? `${track} - ${info!.naam}` : track,
       subtitle: info
-        ? [info.categorie, info.competitie, date && new Date(date).toLocaleDateString("nl-NL")].filter(Boolean).join(" - ")
+        ? [info.categorie, info.competitie, raceDate && new Date(raceDate).toLocaleDateString("nl-NL")].filter(Boolean).join(" - ")
         : null,
       lapsTotal: n(race?.TotaalAantalRonden),
       lapsToGo: n(race?.RondebordRonden),
@@ -195,7 +200,7 @@ export function toSnapshot(cols: Collections, track: string): RaceSnapshot | nul
 /** Lijst van banen met hun actuele wedstrijd (uit "tracks.public"). */
 export function toTracks(cols: Collections) {
   return [...(cols.get("tracks")?.values() ?? [])]
-    .map((t) => ({ id: t._id, name: str(t.naam), category: str(t.categorie), date: str(t.datumTijd) }))
+    .map((t) => ({ id: t._id, name: str(t.naam), category: str(t.categorie), date: date(t.datumTijd) }))
     .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 }
 
