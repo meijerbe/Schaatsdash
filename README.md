@@ -95,3 +95,15 @@ npx vercel           # of koppel de repo in Vercel; framework: Vite
 
 - Server-side opnemen (Vercel Cron + Supabase) zodat historie ook bestaat als niemand meekijkt.
 - Sprint- en eindsprintpunten, zodra de bron die levert.
+
+## Seizoensoverzicht (`#/seizoen`)
+
+Per rijder (sleutel: KNSB-relatienummer) over alle opgenomen livemarathon-wedstrijden van het seizoen (vanaf 1 juli),
+filterbaar op categorie. Berekend in de database door `schaatsdash.season_stats(from, category)`, geserveerd via
+`sd-read?season[=jaar]&cat=…`.
+
+- Uitslag = eindstand (laatste opgeslagen stand per wedstrijd), gesorteerd zoals livemarathon.
+- Uitlopers = U-markering van de jury (`Groep > 0`) in de eindstand.
+- Kopwerk alleen uit wedstrijden met ≥ 80 % van de ronden als passage opgenomen.
+- Livemarathon bewaart per baan alleen de laatste wedstrijd. Eenmalig vastleggen van alle banen:
+  `sd-recorder?track=*` (met recorder-token).
