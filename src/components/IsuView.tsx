@@ -21,6 +21,7 @@ function usePoll<T>(fn: (s: AbortSignal) => Promise<T>, deps: unknown[], live: b
   useEffect(() => {
     const ac = new AbortController();
     let t: ReturnType<typeof setInterval> | undefined;
+    setData(null); // geen verouderde data tonen bij wisselen van onderdeel
     const run = () =>
       fn(ac.signal).then((d) => { setData(d); setError(null); setAt(Date.now()); }, (e: Error) => { if (e.name !== "AbortError") setError(e.message); });
     run();
@@ -135,7 +136,12 @@ function MassStart({ ev, comp, results, live, view, setView, follow, followList,
 }) {
   const m = useMemo(() => {
     const { snapshot, passages } = massStartToModel(ev, comp, results);
-    return buildModel([snapshot], passages);
+    const model = buildModel([snapshot], passages);
+    // Bij een eliminatierace zijn achterblijvers uitgeschakeld, niet "gelost"
+    if (comp.distance.identifier.includes("ELIM")) {
+      for (const g of model.groups) if (g.kind === "gelost") g.label = g.label.replace("Gelost", "Uitgeschakeld");
+    }
+    return model;
   }, [ev, comp, results]);
   return (
     <>

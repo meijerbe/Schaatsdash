@@ -37,6 +37,7 @@ export function IndividualView({ comp, results, follow, onToggleFollow }: {
     return row;
   });
   const winner = ranked[0];
+  const maxRank = Math.max(1, ...lapRows.flatMap((r) => shown.map((x) => r[`rank${x.competitor.number}`] ?? 1)));
   const isLong = laps >= 4;
 
   return (
@@ -86,7 +87,7 @@ export function IndividualView({ comp, results, follow, onToggleFollow }: {
               <LineChart data={lapRows} margin={{ left: 0, right: 12, top: 8 }}>
                 <CartesianGrid stroke="var(--grid)" />
                 <XAxis dataKey="lap" {...axis} />
-                <YAxis {...axis} reversed allowDecimals={false} domain={[1, "dataMax"]} width={28} />
+                <YAxis {...axis} reversed allowDecimals={false} domain={[1, maxRank]} ticks={rankTicks(maxRank)} width={28} />
                 <Tooltip contentStyle={tipStyle} labelFormatter={(l) => `Na ronde ${l}`} formatter={(v, n) => [`${v}e`, nameOf(shown, n)]} />
                 {shown.map((r, i) => (
                   <Line key={r.id} dataKey={`rank${r.competitor.number}`} name={`rank${r.competitor.number}`} stroke={SERIES[i]} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} connectNulls />
@@ -122,6 +123,13 @@ export function IndividualView({ comp, results, follow, onToggleFollow }: {
       </Card>
     </div>
   );
+}
+
+function rankTicks(max: number) {
+  const step = max <= 8 ? 1 : max <= 16 ? 2 : 5;
+  const out = [1];
+  for (let v = step === 1 ? 2 : step; v <= max; v += step) out.push(v);
+  return out;
 }
 
 function avgLap(r: IsuResult) {
