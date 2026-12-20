@@ -176,7 +176,7 @@ export function useRace(track: string, mode: Mode, pollMs: number) {
   return { ...model, feed };
 }
 
-function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): RaceModel {
+export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): RaceModel {
   // Rondehistorie: uit snapshots, aangevuld met live vastgelegde passages
   const history = deriveLapHistory(snapshots);
   for (const p of passages) {

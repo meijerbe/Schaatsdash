@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { ClipboardPaste, ExternalLink, Maximize, Moon, MonitorSmartphone, Sun, Trash2 } from "lucide-react";
+import { CalendarDays, ClipboardPaste, ExternalLink, Maximize, Moon, MonitorSmartphone, Sun, Trash2 } from "lucide-react";
 import { useFollow, useRace, useTheme, useWakeLock, type Mode } from "@/lib/hooks";
 import { TRACKS, sourceUrl } from "@/lib/source";
 import { clearRace } from "@/lib/db";
@@ -9,25 +9,59 @@ import { LiveView } from "@/components/LiveView";
 import { StandView } from "@/components/StandView";
 import { TeamsView } from "@/components/TeamsView";
 import { ImportDialog } from "@/components/ImportDialog";
+import { CalendarView } from "@/components/CalendarView";
+import { IsuCompetitionView, IsuEventView } from "@/components/IsuView";
 
 const AnalyseView = lazy(() => import("@/components/AnalyseView").then((m) => ({ default: m.AnalyseView })));
 
 type View = "live" | "analyse" | "stand" | "ploegen";
 
-/** Baan staat in de URL-hash (#/Breda), zodat je een link per wedstrijd kunt delen. */
-function useTrack(): [string, (t: string) => void] {
-  const read = () => decodeURIComponent(location.hash.replace(/^#\/?/, "")) || "Breda";
-  const [track, setTrack] = useState(read);
+/**
+ * Routes in de URL-hash, zodat elke wedstrijd een eigen link heeft:
+ *   #/kalender · #/Breda (marathonbaan) · #/isu/2027_USA_0001 · #/isu/2027_USA_0001/26
+ */
+function useRoute(): [string, (h: string) => void] {
+  const read = () => location.hash.replace(/^#/, "") || "/kalender";
+  const [path, setPath] = useState(read);
   useEffect(() => {
-    const on = () => setTrack(read());
+    const on = () => { setPath(read()); window.scrollTo(0, 0); };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  return [track, (t) => { location.hash = `/${encodeURIComponent(t)}`; }];
+  return [path, (h) => { location.hash = h; }];
 }
 
 export default function App() {
-  const [track, setTrack] = useTrack();
+  const [path, go] = useRoute();
+  const isu = path.match(/^\/isu\/([^/]+)(?:\/(\d+))?/);
+  if (path === "/kalender" || isu) return <Shell go={go} path={path} isu={isu} />;
+  return <MarathonPage track={decodeURIComponent(path.replace(/^\//, "")) || "Breda"} go={go} />;
+}
+
+/** Algemene schil voor kalender en ISU-pagina's. */
+function Shell({ go, path, isu }: { go: (h: string) => void; path: string; isu: RegExpMatchArray | null }) {
+  const { theme, toggle: toggleTheme } = useTheme();
+  const { follow, followList, toggle: toggleFollow } = useFollow();
+  const wake = useWakeLock();
+  return (
+    <div className="mx-auto max-w-[1400px] px-3 pb-10 pt-3 sm:px-5">
+      <header className="mb-4 flex items-center gap-2">
+        <button onClick={() => go("/kalender")} className="mr-auto text-lg font-bold">Schaatsdash</button>
+        {wake.supported && (
+          <Button onClick={wake.toggle} title="Scherm aan houden" className={wake.on ? "text-accent" : ""}><MonitorSmartphone className="size-4" /></Button>
+        )}
+        <Button onClick={() => document.documentElement.requestFullscreen?.()} aria-label="Volledig scherm"><Maximize className="size-4" /></Button>
+        <Button onClick={toggleTheme} aria-label="Licht/donker">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</Button>
+      </header>
+      {path === "/kalender" ? <CalendarView go={go} />
+        : isu?.[2] ? <IsuCompetitionView eventId={isu[1]} nr={Number(isu[2])} go={go} follow={follow} followList={followList} onToggleFollow={toggleFollow} />
+        : isu ? <IsuEventView eventId={isu[1]} go={go} /> : null}
+    </div>
+  );
+}
+
+function MarathonPage({ track, go }: { track: string; go: (h: string) => void }) {
+  const setTrack = (t: string) => go(`/${encodeURIComponent(t)}`);
   const [mode, setMode] = useState<Mode>("live");
   const [view, setView] = useState<View>("live");
   const [pollMs, setPollMs] = useState(5000);
@@ -73,6 +107,7 @@ export default function App() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1">
+          <Button onClick={() => go("/kalender")} title="Kalender"><CalendarDays className="size-4" /><span className="hidden sm:inline">Kalender</span></Button>
           <Button onClick={() => setImporting(true)} title="Stand plakken"><ClipboardPaste className="size-4" /><span className="hidden sm:inline">Plakken</span></Button>
           {wake.supported && (
             <Button onClick={wake.toggle} title="Scherm aan houden" className={wake.on ? "text-accent" : ""}>
@@ -123,7 +158,7 @@ export default function App() {
           <Button variant="solid" onClick={() => setImporting(true)}><ClipboardPaste className="size-4" />Stand plakken</Button>
         </Card>
       ) : view === "live" ? (
-        <LiveView m={race} follow={follow} onToggleFollow={toggleFollow} />
+        <LiveView m={race} follow={follow} onToggleFollow={toggleFollow} live={mode === "live" && (feed.status === "live" || feed.status === "fallback")} />
       ) : view === "analyse" ? (
         <Suspense fallback={<Card>Grafieken laden…</Card>}><AnalyseView m={race} followList={followList} /></Suspense>
       ) : view === "stand" ? (

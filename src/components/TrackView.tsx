@@ -73,11 +73,11 @@ function useWidth<T extends Element>() {
   return [ref, w] as const;
 }
 
-export function TrackView({ m, follow }: { m: RaceModel; follow: Set<number> }) {
+export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Set<number>; live?: boolean }) {
   const cur = m.current!;
   const [ref, px] = useWidth<SVGSVGElement>();
   const finished = cur.standings.length > 0 && cur.standings.every((s) => s.finished);
-  const clock = useRaceClock(cur.standings, finished);
+  const clock = useRaceClock(cur.standings, finished || !live);
   const avg = cur.stats.avgLap ?? 31;
 
   const riders = useMemo(() => {
@@ -110,7 +110,7 @@ export function TrackView({ m, follow }: { m: RaceModel; follow: Set<number> }) 
 
   return (
     <Card>
-      <CardTitle right={<span className="text-xs text-ink-2">positie = prognose op basis van laatste passage</span>}>
+      <CardTitle right={<span className="text-xs text-ink-2">{live ? "positie = prognose op basis van laatste passage" : "stilstaand: geen live data"}</span>}>
         Op het ijs
       </CardTitle>
       <svg ref={ref} viewBox={`${-W / 2} ${-H / 2} ${W} ${H}`} className="w-full" role="img" aria-label="Bovenaanzicht van de baan met geschatte posities">

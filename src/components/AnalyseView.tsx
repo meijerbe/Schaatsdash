@@ -7,6 +7,7 @@ import { frontLead, gapByLap, lapTempo } from "@/lib/derive";
 import { fmtGap, fmtTime, kmh } from "@/lib/format";
 import { Card, CardTitle } from "./ui";
 import { GROUP_COLOR } from "./LiveView";
+import { KopwerkCard } from "./KopwerkCard";
 
 const axis = { stroke: "var(--text-2)", fontSize: 12, tickLine: false, axisLine: false } as const;
 const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
@@ -15,7 +16,7 @@ function Tip({ children }: { children: React.ReactNode }) {
   return <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm shadow-lg">{children}</div>;
 }
 
-export function AnalyseView({ m, followList }: { m: RaceModel; followList: number[] }) {
+export function AnalyseView({ m, followList, teamLabel = "Ploeg" }: { m: RaceModel; followList: number[]; teamLabel?: string }) {
   const cur = m.current!;
   const leaderLaps = cur.standings[0]?.laps;
   const gapRows = cur.standings
@@ -34,7 +35,7 @@ export function AnalyseView({ m, followList }: { m: RaceModel; followList: numbe
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
-      <Card className="lg:row-span-2">
+      <Card className="lg:row-span-3">
         <CardTitle right={<Legend />}>Achterstand op de leider (zelfde ronde)</CardTitle>
         <div style={{ height: Math.max(260, gapRows.length * 20) }}>
           <ResponsiveContainer>
@@ -57,6 +58,8 @@ export function AnalyseView({ m, followList }: { m: RaceModel; followList: numbe
           </ResponsiveContainer>
         </div>
       </Card>
+
+      <KopwerkCard m={m} follow={new Set(followList)} teamLabel={teamLabel} />
 
       <Card>
         <CardTitle>Laatste rondetijd per positie</CardTitle>

@@ -223,3 +223,61 @@ export function correctGaps(standings: Standing[], history?: Map<number, LapPoin
     return { ...s, pos: i + 1, gap: i === 0 ? null : s.gap, diffAhead: d != null && d >= minGap ? +d.toFixed(3) : null };
   });
 }
+
+export interface LeadRow {
+  nr: number;
+  /** Ronden als eerste over de streep (kop van de koers) */
+  raceLead: number;
+  /** Ronden als eerste van een groep (≥ 2 rijders), inclusief kop van de koers */
+  groupLead: number;
+  /** Ronden waarvan we de passage kennen */
+  laps: number;
+}
+
+/**
+ * Kopwerk, afgeleid uit passages per ronde. Per ronde: sorteer passages op tijd, splits groepen bij
+ * een gat ≥ minGap; de eerste van elke groep "deed die ronde het kopwerk" van die groep.
+ * Benadering: het is wie als eerste over de finishlijn kwam, niet wie de hele ronde op kop reed.
+ * Rondes waarin minder dan minRiders passeerden (bv. nog niet compleet) tellen niet mee.
+ */
+export function leadStats(history: Map<number, LapPoint[]>, minGap = 1, minRiders = 3): LeadRow[] {
+  const byLap = new Map<number, { nr: number; t: number }[]>();
+  history.forEach((pts, nr) =>
+    pts.forEach((p) => {
+      if (p.time == null) return;
+      const l = byLap.get(p.lap) ?? [];
+      l.push({ nr, t: p.time });
+      byLap.set(p.lap, l);
+    }),
+  );
+  const rows = new Map<number, LeadRow>();
+  const row = (nr: number) => rows.get(nr) ?? (rows.set(nr, { nr, raceLead: 0, groupLead: 0, laps: 0 }), rows.get(nr)!);
+  byLap.forEach((list) => {
+    if (list.length < minRiders) return;
+    list.sort((a, b) => a.t - b.t);
+    list.forEach((x) => row(x.nr).laps++);
+    row(list[0].nr).raceLead++;
+    let start = 0;
+    for (let i = 1; i <= list.length; i++) {
+      if (i === list.length || list[i].t - list[i - 1].t >= minGap) {
+        if (i - start >= 2) row(list[start].nr).groupLead++;
+        start = i;
+      }
+    }
+  });
+  return [...rows.values()].filter((r) => r.groupLead || r.raceLead).sort((a, b) => b.groupLead - a.groupLead || b.raceLead - a.raceLead);
+}
+
+/** Kopwerk opgeteld per ploeg/land. */
+export function leadByTeam(rows: LeadRow[], sponsorOf: Map<number, string | null>) {
+  const m = new Map<string, { team: string; groupLead: number; raceLead: number; riders: number }>();
+  for (const r of rows) {
+    const team = sponsorOf.get(r.nr)?.trim() || "Zonder ploeg";
+    const t = m.get(team) ?? { team, groupLead: 0, raceLead: 0, riders: 0 };
+    t.groupLead += r.groupLead;
+    t.raceLead += r.raceLead;
+    t.riders++;
+    m.set(team, t);
+  }
+  return [...m.values()].sort((a, b) => b.groupLead - a.groupLead);
+}

@@ -17,6 +17,8 @@ export type Collections = Map<string, Map<string, Doc>>;
 
 export interface DdpOptions {
   url?: string;
+  /** Optioneel: andere abonnementen dan de standaard (banenlijst + race + stand van `track`) */
+  subs?: [string, unknown[]][];
   /** Optioneel: ontvangt elk ruw DDP-bericht (debuggen) */
   onRaw?: (dir: "in" | "out", m: unknown) => void;
   track: string;
@@ -76,7 +78,7 @@ export class DdpClient {
         this.cols = new Map();
         this.o.onStatus?.("connected");
         const p = { trackId: this.o.track };
-        const subs: [string, unknown[]][] = [["tracks.public", []], ["races.inTrack", [p]], ["stand.inTrack", [p]]];
+        const subs: [string, unknown[]][] = this.o.subs ?? [["tracks.public", []], ["races.inTrack", [p]], ["stand.inTrack", [p]]];
         subs.forEach(([name, params], i) => {
           const id = `s${i}`;
           this.pendingSubs.add(id);
@@ -250,5 +252,24 @@ export function debugLog(track: string, ms = 5000, url?: string): Promise<unknow
       },
     }).start();
     setTimeout(() => { c.stop(); resolve(log.slice(0, 80)); }, ms);
+  });
+}
+
+/** Alleen de banenlijst met hun (komende of laatste) wedstrijd ophalen. */
+export function fetchTracks(timeoutMs = 8000, url?: string): Promise<ReturnType<typeof toTracks>> {
+  return new Promise((resolve, reject) => {
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    let last: Collections = new Map();
+    const finish = () => {
+      clearTimeout(t); clearTimeout(quiet); c.stop();
+      const list = toTracks(last);
+      list.length ? resolve(list) : reject(new Error("Geen banen ontvangen"));
+    };
+    const c = new DdpClient({
+      url, track: "", subs: [["tracks.public", []]],
+      onChange: (cols) => { last = cols; clearTimeout(quiet); quiet = setTimeout(finish, cols.get("tracks")?.size ? 400 : 1500); },
+    });
+    const t = setTimeout(finish, timeoutMs);
+    c.start();
   });
 }

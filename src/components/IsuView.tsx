@@ -1,0 +1,148 @@
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Radio } from "lucide-react";
+import {
+  getResults, listCompetitions, listEvents, massStartToModel,
+  type IsuCompetition, type IsuEvent, type IsuResult,
+} from "@/lib/isu";
+import { buildModel } from "@/lib/hooks";
+import { cn } from "@/lib/format";
+import { Button, Card, Pill, Tabs } from "./ui";
+import { LiveView } from "./LiveView";
+import { StandView } from "./StandView";
+import { IndividualView } from "./IndividualView";
+
+const AnalyseView = lazy(() => import("./AnalyseView").then((m) => ({ default: m.AnalyseView })));
+
+/** Haalt data op en ververst elke `ms` zolang `live` waar is. */
+function usePoll<T>(fn: (s: AbortSignal) => Promise<T>, deps: unknown[], live: boolean, ms = 5000) {
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [at, setAt] = useState<number>(0);
+  useEffect(() => {
+    const ac = new AbortController();
+    let t: ReturnType<typeof setInterval> | undefined;
+    const run = () =>
+      fn(ac.signal).then((d) => { setData(d); setError(null); setAt(Date.now()); }, (e: Error) => { if (e.name !== "AbortError") setError(e.message); });
+    run();
+    if (live) t = setInterval(run, ms);
+    return () => { ac.abort(); clearInterval(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, live]);
+  return { data, error, at };
+}
+
+const catLabel = (c: string) => (c === "M" ? "Mannen" : c === "F" ? "Vrouwen" : c);
+const typeLabel: Record<string, string> = { ID: "Afstand", MS: "Massastart", TS: "Teamsprint", TP: "Ploegenachtervolging" };
+
+/** Programma van een ISU-evenement, per dag. */
+export function IsuEventView({ eventId, go }: { eventId: string; go: (hash: string) => void }) {
+  const events = usePoll((s) => listEvents(s), [], false);
+  const ev = events.data?.find((e) => e.isuId === eventId);
+  const comps = usePoll((s) => listCompetitions(eventId, s), [eventId], true, 30_000);
+
+  const byDay = useMemo(() => {
+    const m = new Map<string, IsuCompetition[]>();
+    for (const c of comps.data ?? []) {
+      const d = new Date(c.start).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" });
+      m.set(d, [...(m.get(d) ?? []), c]);
+    }
+    return [...m];
+  }, [comps.data]);
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex items-center gap-2">
+        <Button onClick={() => go("/kalender")}><ArrowLeft className="size-4" />Kalender</Button>
+      </div>
+      <div>
+        <h1 className="text-2xl font-bold">{ev?.name ?? eventId}</h1>
+        {ev && <p className="text-ink-2">{ev.track.name}, {ev.track.city} ({ev.track.country}) · {new Date(ev.start).toLocaleDateString("nl-NL")} – {new Date(ev.end).toLocaleDateString("nl-NL")}</p>}
+      </div>
+      {comps.error && <Card className="text-sm text-bad">Programma ophalen mislukt: {comps.error}</Card>}
+      {!comps.data && !comps.error && <Card>Programma laden…</Card>}
+      {comps.data?.length === 0 && <Card className="text-sm text-ink-2">Nog geen programma gepubliceerd.</Card>}
+      {byDay.map(([day, list]) => (
+        <Card key={day}>
+          <h2 className="mb-2 text-sm font-semibold capitalize text-ink-2">{day}</h2>
+          <ul className="grid gap-1">
+            {list.map((c) => {
+              const done = c.isOfficial && !c.isLive;
+              return (
+                <li key={c.scheduleNumber}>
+                  <button
+                    onClick={() => go(`/isu/${eventId}/${c.scheduleNumber}`)}
+                    className={cn("grid w-full grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2", c.isLive && "bg-good/10")}
+                  >
+                    <span className="tabular text-sm text-ink-2">{new Date(c.start).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{c.title}</span>
+                      <span className="block text-xs text-ink-2">{typeLabel[c.type] ?? c.type} · {catLabel(c.category)}{c.division === "B" ? " · B-divisie" : ""}</span>
+                    </span>
+                    {c.isLive ? <Pill tone="live">Live</Pill> : done ? <Pill>Uitslag</Pill> : <span className="text-xs text-ink-2">gepland</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      ))}
+      <p className="text-xs text-ink-2">Bron: ISU-resultaten (api.isuresults.eu). Tijden in je lokale tijdzone.</p>
+    </div>
+  );
+}
+
+type View = "live" | "analyse" | "stand";
+
+/** Eén ISU-onderdeel: massastart → volledig dashboard; afstand → uitslag + rondeanalyse. */
+export function IsuCompetitionView({ eventId, nr, go, follow, followList, onToggleFollow }: {
+  eventId: string; nr: number; go: (hash: string) => void;
+  follow: Set<number>; followList: number[]; onToggleFollow: (nr: number) => void;
+}) {
+  const events = usePoll((s) => listEvents(s), [], false);
+  const comps = usePoll((s) => listCompetitions(eventId, s), [eventId], true, 15_000);
+  const ev = events.data?.find((e) => e.isuId === eventId) ?? null;
+  const comp = comps.data?.find((c) => c.scheduleNumber === nr) ?? null;
+  const live = !!comp?.isLive;
+  const res = usePoll((s) => getResults(eventId, nr, s), [eventId, nr], live, 3000);
+  const [view, setView] = useState<View>("live");
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={() => go(`/isu/${eventId}`)}><ArrowLeft className="size-4" />Programma</Button>
+        {live ? <Pill tone="live">Live · ververst elke 3 s</Pill> : comp?.isOfficial ? <Pill>Officiële uitslag</Pill> : null}
+      </div>
+      <div>
+        <h1 className="text-2xl font-bold">{comp?.title ?? "…"}</h1>
+        {ev && <p className="text-ink-2">{ev.name} · {ev.track.city}</p>}
+      </div>
+      {res.error && <Card className="text-sm text-bad">Uitslag ophalen mislukt: {res.error}</Card>}
+      {comp && res.data && (res.data.length === 0 ? (
+        <Card className="text-sm text-ink-2"><Radio className="mr-1 inline size-4" />Nog geen deelnemers of tijden. {live ? "Wacht op de start…" : ""}</Card>
+      ) : comp.type === "MS" && ev ? (
+        <MassStart ev={ev} comp={comp} results={res.data} live={live} view={view} setView={setView} follow={follow} followList={followList} onToggleFollow={onToggleFollow} />
+      ) : (
+        <IndividualView comp={comp} results={res.data} follow={follow} onToggleFollow={onToggleFollow} />
+      ))}
+      <p className="text-xs text-ink-2">Bron: ISU-resultaten (api.isuresults.eu).</p>
+    </div>
+  );
+}
+
+function MassStart({ ev, comp, results, live, view, setView, follow, followList, onToggleFollow }: {
+  ev: IsuEvent; comp: IsuCompetition; results: IsuResult[]; live: boolean; view: View; setView: (v: View) => void;
+  follow: Set<number>; followList: number[]; onToggleFollow: (nr: number) => void;
+}) {
+  const m = useMemo(() => {
+    const { snapshot, passages } = massStartToModel(ev, comp, results);
+    return buildModel([snapshot], passages);
+  }, [ev, comp, results]);
+  return (
+    <>
+      <Tabs<View> value={view} onChange={setView} items={[{ value: "live", label: "Live" }, { value: "analyse", label: "Analyse" }, { value: "stand", label: "Stand" }]} />
+      {view === "live" ? <LiveView m={m} follow={follow} onToggleFollow={onToggleFollow} live={live} />
+        : view === "analyse" ? <Suspense fallback={<Card>Grafieken laden…</Card>}><AnalyseView m={m} followList={followList} teamLabel="Land" /></Suspense>
+        : <StandView m={m} follow={follow} onToggleFollow={onToggleFollow} />}
+    </>
+  );
+}

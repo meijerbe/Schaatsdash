@@ -24,16 +24,17 @@ interface Props {
   m: RaceModel;
   follow: Set<number>;
   onToggleFollow: (nr: number) => void;
+  live?: boolean;
 }
 
-export function LiveView({ m, follow, onToggleFollow }: Props) {
+export function LiveView({ m, follow, onToggleFollow, live = true }: Props) {
   const cur = m.current!;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <RaceHero m={m} />
         <div className="lg:hidden"><Followed m={m} follow={follow} onToggleFollow={onToggleFollow} /></div>
-        <TrackView m={m} follow={follow} />
+        <TrackView m={m} follow={follow} live={live} />
         <Card>
           <CardTitle>Koerssituatie</CardTitle>
           <GapStrip groups={m.groups} follow={follow} />
