@@ -3,6 +3,7 @@
  *   GET ?track=Breda     → laatste opgenomen wedstrijd op die baan (race, rijders, passages, laatste stand)
  *   GET ?race=<key>      → specifieke wedstrijd
  *   GET ?list=1          → laatste 100 opgenomen wedstrijden
+ *   GET ?season[=2026][&cat=…] → seizoensoverzicht per rijder (schaatsdash.season_stats)
  */
 import postgres from "npm:postgres@3.4.5";
 
@@ -18,6 +19,18 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   const q = new URL(req.url).searchParams;
   try {
+    if (q.get("season") != null) {
+      // Seizoen loopt van 1 juli; ?season=2026 → vanaf 2026-07-01. Optioneel ?cat=Topdivisie Mannen
+      const now = new Date();
+      const y = Number(q.get("season")) || (now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1);
+      const from = `${y}-07-01T00:00:00Z`;
+      const cat = q.get("cat") || null;
+      const [[{ riders }], [{ cats }]] = await Promise.all([
+        sql`select schaatsdash.season_stats(${from}::timestamptz, ${cat}) as riders`,
+        sql`select schaatsdash.season_categories(${from}::timestamptz) as cats`,
+      ]);
+      return json({ season: y, category: cat, categories: cats, riders }, 200, 120);
+    }
     if (q.get("list")) {
       const rows = await sql`
         select r.race_key, r.track, r.title, r.category, r.competition, r.starts_at, r.laps_total,

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { CalendarDays, ClipboardPaste, ExternalLink, Maximize, Moon, MonitorSmartphone, Sun, Trash2 } from "lucide-react";
+import { CalendarDays, ClipboardPaste, Trophy, ExternalLink, Maximize, Moon, MonitorSmartphone, Sun, Trash2 } from "lucide-react";
 import { useFollow, useRace, useTheme, useWakeLock, type Mode } from "@/lib/hooks";
 import { TRACKS, sourceUrl } from "@/lib/source";
 import { clearRace } from "@/lib/db";
@@ -11,6 +11,7 @@ import { TeamsView } from "@/components/TeamsView";
 import { ImportDialog } from "@/components/ImportDialog";
 import { CalendarView } from "@/components/CalendarView";
 import { IsuCompetitionView, IsuEventView } from "@/components/IsuView";
+import { SeasonView } from "@/components/SeasonView";
 
 const AnalyseView = lazy(() => import("@/components/AnalyseView").then((m) => ({ default: m.AnalyseView })));
 
@@ -18,7 +19,7 @@ type View = "live" | "analyse" | "stand" | "ploegen";
 
 /**
  * Routes in de URL-hash, zodat elke wedstrijd een eigen link heeft:
- *   #/kalender · #/Breda (marathonbaan) · #/isu/2027_USA_0001 · #/isu/2027_USA_0001/26
+ *   #/kalender · #/seizoen · #/Breda (marathonbaan) · #/isu/2027_USA_0001 · #/isu/2027_USA_0001/26
  */
 function useRoute(): [string, (h: string) => void] {
   const read = () => location.hash.replace(/^#/, "") || "/kalender";
@@ -34,7 +35,7 @@ function useRoute(): [string, (h: string) => void] {
 export default function App() {
   const [path, go] = useRoute();
   const isu = path.match(/^\/isu\/([^/]+)(?:\/(\d+))?/);
-  if (path === "/kalender" || isu) return <Shell go={go} path={path} isu={isu} />;
+  if (path === "/kalender" || path === "/seizoen" || isu) return <Shell go={go} path={path} isu={isu} />;
   return <MarathonPage track={decodeURIComponent(path.replace(/^\//, "")) || "Breda"} go={go} />;
 }
 
@@ -47,6 +48,8 @@ function Shell({ go, path, isu }: { go: (h: string) => void; path: string; isu: 
     <div className="mx-auto max-w-[1400px] px-3 pb-10 pt-3 sm:px-5">
       <header className="mb-4 flex items-center gap-2">
         <button onClick={() => go("/kalender")} className="mr-auto text-lg font-bold">Schaatsdash</button>
+        <Button onClick={() => go("/kalender")} className={path === "/kalender" ? "text-accent" : ""}><CalendarDays className="size-4" /><span className="hidden sm:inline">Kalender</span></Button>
+        <Button onClick={() => go("/seizoen")} className={path === "/seizoen" ? "text-accent" : ""}><Trophy className="size-4" /><span className="hidden sm:inline">Seizoen</span></Button>
         {wake.supported && (
           <Button onClick={wake.toggle} title="Scherm aan houden" className={wake.on ? "text-accent" : ""}><MonitorSmartphone className="size-4" /></Button>
         )}
@@ -54,6 +57,7 @@ function Shell({ go, path, isu }: { go: (h: string) => void; path: string; isu: 
         <Button onClick={toggleTheme} aria-label="Licht/donker">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</Button>
       </header>
       {path === "/kalender" ? <CalendarView go={go} />
+        : path === "/seizoen" ? <SeasonView go={go} />
         : isu?.[2] ? <IsuCompetitionView eventId={isu[1]} nr={Number(isu[2])} go={go} follow={follow} followList={followList} onToggleFollow={toggleFollow} />
         : isu ? <IsuEventView eventId={isu[1]} go={go} /> : null}
     </div>
@@ -109,6 +113,7 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
 
         <div className="flex flex-wrap items-center gap-1">
           <Button onClick={() => go("/kalender")} title="Kalender"><CalendarDays className="size-4" /><span className="hidden sm:inline">Kalender</span></Button>
+          <Button onClick={() => go("/seizoen")} title="Seizoensoverzicht"><Trophy className="size-4" /><span className="hidden sm:inline">Seizoen</span></Button>
           <Button onClick={() => setImporting(true)} title="Stand plakken"><ClipboardPaste className="size-4" /><span className="hidden sm:inline">Plakken</span></Button>
           {wake.supported && (
             <Button onClick={wake.toggle} title="Scherm aan houden" className={wake.on ? "text-accent" : ""}>

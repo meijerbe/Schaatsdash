@@ -22,7 +22,16 @@ const AFTER_MS = 4 * 3600_000;
 type Doc = Record<string, unknown> & { _id: string };
 type Cols = Map<string, Map<string, Doc>>;
 
-const n = (v: unknown) => (v == null || v === "" ? null : Number(String(v).replace(",", ".")));
+const n = (v: unknown) => {
+  if (v == null || v === "") return null;
+  const x = Number(String(v).replace(",", "."));
+  return Number.isFinite(x) ? x : null;
+};
+// Rugnummer als geheel getal; bij ontbreken of tekst ("12a") een stabiel nummer vanaf 9000
+const nrOf = (d: Doc, i: number) => {
+  const x = n(d.Shownummer) ?? n(d.Beennummer);
+  return x != null && Number.isInteger(x) ? x : 9000 + i;
+};
 const str = (v: unknown) => (v == null || v === "" ? null : String(v));
 const date = (v: unknown): string | null =>
   v && typeof v === "object" && "$date" in (v as object) ? new Date(Number((v as { $date: number }).$date)).toISOString() : str(v);
@@ -78,8 +87,10 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
       if (decided) return;
       decided = true;
       const now = Date.now();
-      if (forced) active.add(forced);
+      // "*" = alle banen (eenmalig vastleggen van de laatste eindstand per baan)
+      if (forced && forced !== "*") active.add(forced);
       else for (const t of cols.get("tracks")?.values() ?? []) {
+        if (forced === "*") { active.add(t._id); continue; }
         const d = date(t.datumTijd);
         if (!d) continue;
         const start = Date.parse(d);
@@ -92,7 +103,7 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
         sub("stand.inTrack", [{ trackId: track }]);
       }
       // Handmatig vastleggen: een korte opname volstaat
-      if (forced) setTimeout(() => void finish(), 10_000);
+      if (forced) setTimeout(() => void finish(), forced === "*" ? 25_000 : 10_000);
     };
 
     ws.onopen = () => send({ msg: "connect", version: "1", support: ["1", "pre2", "pre1"] });
@@ -119,7 +130,9 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
     async function flush() {
       const tracks = [...dirty];
       dirty.clear();
-      for (const track of tracks) await flushTrack(track);
+      for (const track of tracks) {
+        try { await flushTrack(track); } catch (e) { stats.errors.push(`${track}: ${(e as Error).message}`); }
+      }
       stats.flushes++;
     }
 
@@ -141,8 +154,9 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
           title = excluded.title, category = excluded.category, competition = excluded.competition,
           laps_total = excluded.laps_total, lap_length = excluded.lap_length, updated_at = excluded.updated_at`;
 
+      const ids = new Map([...docs].sort((a, b) => a._id.localeCompare(b._id)).map((d, i) => [d._id, nrOf(d, i)]));
       const riders = docs.map((d) => ({
-        race_key: raceKey, nr: n(d.Shownummer) ?? n(d.Beennummer) ?? 0, name: str(d.Naam),
+        race_key: raceKey, nr: ids.get(d._id)!, name: str(d.Naam),
         sponsor: str(d.Sponsor), relatienummer: str(d.Relatienummer),
       }));
       await sql`
@@ -155,7 +169,7 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
         (n(a.TijdSort) ?? Infinity) - (n(b.TijdSort) ?? Infinity));
       const passages = sorted
         .map((d, i) => ({
-          race_key: raceKey, nr: n(d.Shownummer) ?? n(d.Beennummer) ?? 0, lap: n(d.AantalRonden) ?? 0,
+          race_key: raceKey, nr: ids.get(d._id)!, lap: n(d.AantalRonden) ?? 0,
           time_s: n(d.TijdSort) != null ? n(d.TijdSort)! / 1000 : parseTime(d.Tijd), lap_s: parseTime(d.Lap), pos: i + 1,
         }))
         .filter((p) => p.lap > 0);
