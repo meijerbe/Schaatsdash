@@ -1,0 +1,48 @@
+import { toSnapshot, type Collections } from "./livemarathon";
+import { raceKey, type RaceSnapshot } from "./schema";
+import type { Passage } from "./db";
+
+/**
+ * Opgenomen wedstrijden uit Supabase (schema `schaatsdash`), via de publieke Edge Function sd-read.
+ * De opname draait server-side (sd-recorder, elke minuut via pg_cron), ook als niemand kijkt.
+ */
+export const SD_READ_URL =
+  import.meta.env.VITE_SD_READ_URL || "https://lwplxkuobfwjnqhnpyne.supabase.co/functions/v1/sd-read";
+
+type Doc = Record<string, unknown> & { _id: string };
+interface ReadResponse {
+  race: { race_key: string; track: string; starts_at: string };
+  riders: { nr: number; name: string | null; sponsor: string | null; relatienummer: string | null }[];
+  passages: { nr: number; lap: number; time_s: number | null; lap_s: number | null; pos: number | null }[];
+  standing: { leader_lap: number; captured_at: string; data: { tracks: Doc | null; races: Doc | null; stand: Doc[] } } | null;
+}
+
+export interface ServerRace {
+  snapshot: RaceSnapshot;
+  passages: Passage[];
+  startsAt: string;
+}
+
+export async function fetchServerRace(track: string, signal?: AbortSignal): Promise<ServerRace | null> {
+  const r = await fetch(`${SD_READ_URL}?track=${encodeURIComponent(track)}`, { signal });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const body = (await r.json()) as ReadResponse;
+  if (!body.standing) return null;
+
+  // Ruwe Meteor-documenten terug in collecties zetten en dezelfde omzetting gebruiken als live
+  const { tracks, races, stand } = body.standing.data;
+  const cols: Collections = new Map([
+    ["tracks", new Map(tracks ? [[track, { ...tracks, _id: track }]] : [])],
+    ["races", new Map(races ? [[track, { ...races, _id: track }]] : [])],
+    ["stand", new Map(stand.map((d) => [d._id, d]))],
+  ]);
+  const snap = toSnapshot(cols, track);
+  if (!snap) return null;
+  const snapshot: RaceSnapshot = { ...snap, capturedAt: body.standing.captured_at };
+  const key = raceKey(snapshot.race);
+  const passages: Passage[] = body.passages.map((p) => ({
+    raceKey: key, nr: p.nr, lap: p.lap, time: p.time_s, lapTime: p.lap_s, pos: p.pos ?? 0,
+  }));
+  return { snapshot, passages, startsAt: body.race.starts_at };
+}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, saveLive, type Passage } from "./db";
 import { fetchLive } from "./source";
+import { fetchServerRace, type ServerRace } from "./server";
 import { DdpClient, toSnapshot, toTracks } from "./livemarathon";
 import { correctGaps, deriveGroups, deriveLapHistory, deriveTeams, type LapPoint, type RaceGroup } from "./derive";
 import { raceKey, type RaceSnapshot } from "./schema";
@@ -140,8 +141,33 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
   return { status, error, live, tracks };
 }
 
+/**
+ * Server-opname (Supabase) van de laatste wedstrijd op deze baan. Bij openen geladen, en elke minuut
+ * opnieuw zolang de live-feed loopt, zodat gemiste ronden (bv. van vóór het openen) worden aangevuld.
+ */
+function useServerRace(track: string, enabled: boolean, refresh: boolean) {
+  const [data, setData] = useState<ServerRace | null>(null);
+  const [status, setStatus] = useState<"idle" | "loading" | "ok" | "none" | "error">("idle");
+  useEffect(() => {
+    setData(null);
+    if (!enabled) { setStatus("idle"); return; }
+    const ac = new AbortController();
+    const load = () =>
+      fetchServerRace(track, ac.signal).then(
+        (d) => { setData(d); setStatus(d ? "ok" : "none"); },
+        (e: Error) => { if (e.name !== "AbortError") setStatus("error"); },
+      );
+    setStatus("loading");
+    void load();
+    const t = refresh ? setInterval(load, 60_000) : undefined;
+    return () => { ac.abort(); clearInterval(t); };
+  }, [track, enabled, refresh]);
+  return { data, status };
+}
+
 export function useRace(track: string, mode: Mode, pollMs: number) {
   const feed = useLiveFeed(track, mode === "live", pollMs);
+  const server = useServerRace(track, mode === "live", feed.status === "live" || feed.status === "fallback");
 
   const stored = useLiveQuery(
     async () => {
@@ -155,12 +181,14 @@ export function useRace(track: string, mode: Mode, pollMs: number) {
   const snapshots: RaceSnapshot[] = useMemo(() => {
     if (mode === "demo") return track === "Breda" ? BREDA_DEMO : [];
     const all = (stored ?? []).map((s) => s.data);
+    if (server.data) all.push(server.data.snapshot);
+    all.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
     if (feed.live) all.push(feed.live);
     if (!all.length) return [];
     // Alleen de meest recente wedstrijd op deze baan
     const key = raceKey(all[all.length - 1].race);
     return all.filter((s) => raceKey(s.race) === key);
-  }, [mode, stored, track, feed.live]);
+  }, [mode, stored, track, feed.live, server.data]);
 
   const key = snapshots.length ? raceKey(snapshots[snapshots.length - 1].race) : "";
   const passages = useLiveQuery(
@@ -172,8 +200,12 @@ export function useRace(track: string, mode: Mode, pollMs: number) {
     [],
   );
 
-  const model = useMemo<RaceModel>(() => buildModel(snapshots, passages ?? []), [snapshots, passages]);
-  return { ...model, feed };
+  const model = useMemo<RaceModel>(() => {
+    // Lokale passages hebben voorrang; server vult aan wat dit scherm niet zelf zag
+    const serverPassages = server.data && raceKey(server.data.snapshot.race) === key ? server.data.passages : [];
+    return buildModel(snapshots, [...serverPassages, ...(passages ?? [])]);
+  }, [snapshots, passages, server.data, key]);
+  return { ...model, feed, server };
 }
 
 export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): RaceModel {

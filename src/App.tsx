@@ -101,6 +101,7 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
               : feed.status === "fallback" ? <Pill tone="live">Live via server · {age}</Pill>
               : feed.status === "connecting" ? <Pill>Verbinden…</Pill>
               : race.current ? <Pill>Opgeslagen · {age}</Pill> : null}
+            {mode === "live" && race.server.status === "ok" && <Pill>Historie uit opname</Pill>}
           </div>
           <h1 className="mt-1 truncate text-xl font-bold sm:text-2xl">{r?.title ?? track}</h1>
           {r?.subtitle && <p className="truncate text-sm text-ink-2">{r.subtitle}</p>}

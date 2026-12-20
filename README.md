@@ -51,6 +51,19 @@ de bron geeft alleen finishpassages (behalve bij multilus-banen, veld `Meter`). 
 
 Testen zonder live wedstrijd: `VITE_LM_WS_URL=ws://localhost:8765 npm run dev` met een eigen mock-DDP-server.
 
+## Opslag (Supabase)
+
+Project `jchair-planner`, eigen schema `schaatsdash` (niet via de REST-API blootgesteld; RLS aan, geen policies).
+
+| Onderdeel | Wat |
+|---|---|
+| `races`, `riders`, `passages`, `standings` | per wedstrijd: metadata, rijders (met KNSB-relatienummer), elke passage per rijder per ronde, ruwe stand per kopronde |
+| Edge Function `sd-recorder` | DDP-opname; pg_cron-job `schaatsdash-recorder` roept hem elke minuut aan (header `x-recorder-token` uit `schaatsdash.config`). Alleen actief bij wedstrijden die starten tussen −45 min en +4 uur. `?track=<baan>` legt een baan handmatig vast. |
+| Edge Function `sd-read` | publiek, alleen lezen: `?track=`, `?race=`, `?list=1` |
+
+Het dashboard laadt bij openen de opname en vult die aan met live data; gemiste ronden worden elke minuut bijgeladen.
+Broncode van de functies: `supabase/functions/`.
+
 ## ISU (wereldbeker, EK, WK, junioren)
 
 Openbare API van de officiële ISU-resultatensite (`api.isuresults.eu`), via proxy `/api/isu?path=…`:
