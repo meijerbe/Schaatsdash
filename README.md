@@ -1,5 +1,7 @@
 # Schaatsdash
 
+Live: https://schaatsdash.vercel.app — `#/kalender`, `#/Breda` (marathonbaan), `#/isu/<evenement>[/<onderdeel>]`.
+
 Live analyse-dashboard voor marathonschaatsen (bron: livemarathon.schaatsen.nl), gemaakt als
 second screen naast de tv. Werkt per baan (`#/Breda`, `#/Den%20Haag`, …), dus voor elke wedstrijd.
 
@@ -48,6 +50,24 @@ leider in dezelfde ronde; alleen bij ≥ 0,9 rondetijd (of een gestopte rijder) 
 de bron geeft alleen finishpassages (behalve bij multilus-banen, veld `Meter`). Groepen worden afgeleid uit gaten ≥ 1 s (zoals de kolom "Verschil" op de site).
 
 Testen zonder live wedstrijd: `VITE_LM_WS_URL=ws://localhost:8765 npm run dev` met een eigen mock-DDP-server.
+
+## ISU (wereldbeker, EK, WK, junioren)
+
+Openbare API van de officiële ISU-resultatensite (`api.isuresults.eu`), via proxy `/api/isu?path=…`:
+
+| Pad | Inhoud |
+|---|---|
+| `/events/` | kalender (nieuwste eerst) |
+| `/events/{isuId}/competitions/` | programma per onderdeel, met `isLive` |
+| `/events/{isuId}/competitions/{n}/results/` | uitslag met per ronde `passageTime` en `rank` |
+
+- **Massastart** → zelfde dashboard als marathons (land = "ploeg"), live ververst elke 3 s bij `isLive`.
+- **Afstanden** → uitslag, virtueel klassement per ronde (positie over alle ritten heen) en rondeschema.
+
+## Kopwerk
+
+`leadStats()`: per ronde de passages sorteren, groepen splitsen bij een gat ≥ 1 s; de eerste van elke groep telt
+als kopwerk voor die ronde. Benadering: eerste over de finishlijn, niet wie de hele ronde op kop reed.
 
 ## Ontwikkelen en deployen
 
