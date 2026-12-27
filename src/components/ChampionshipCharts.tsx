@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  CartesianGrid, Cell, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
+  CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from "recharts";
 import type { IsuResult } from "@/lib/isu";
 import { skaterName } from "@/lib/isu";
@@ -110,7 +110,7 @@ const totalAt = (r: Row, n: number) => r.points.slice(0, n).reduce<number>((s, p
 const pbOf = (r: Row, s: Stage, pbs: Map<number, Map<number, number>>) => (r.skaterId != null ? pbs.get(s.nr)?.get(r.skaterId) ?? null : null);
 /** Rondetijden zonder de kortere openingsronde */
 const lapTimes = (r: IsuResult) => r.laps.filter((l) => l.number > 1).flatMap((l) => { const t = parseTime(l.time); return t && t > 15 ? [{ n: l.number, t }] : []; });
-const slowdown = (r: IsuResult) => { const l = lapTimes(r); return l.length >= 3 ? l[l.length - 1].t - l[0].t : null; };
+const slowdown = (r: IsuResult) => { const l = lapTimes(r); return l.length >= 2 ? l[l.length - 1].t - l[0].t : null; };
 
 function Highlights({ stages, order, pbs, full }: { stages: Stage[]; order: Row[]; pbs: Map<number, Map<number, number>>; full: number }) {
   const tiles: { label: string; value: string; sub: string }[] = [];
@@ -129,7 +129,8 @@ function Highlights({ stages, order, pbs, full }: { stages: Stage[]; order: Row[
     tiles.push({ label: "Persoonlijke records", value: `${prs.length} van ${ridden.length}`, sub: top ? `Grootste sprong: ${top.r.name} ${signed(top.d)} s (${short(top.s.name)})` : "Nog niemand onder zijn PR" });
   }
   if (full >= 2) {
-    const rank = (n: number) => new Map(order.filter((r) => r.done >= n).sort((a, b) => totalAt(a, n) - totalAt(b, n)).map((r, i) => [r.nr, i + 1]));
+    // Alleen wie ook de laatste afstand reed; anders "stijgt" iedereen als de rest niet geplaatst is
+    const rank = (n: number) => new Map(order.filter((r) => r.done >= full).sort((a, b) => totalAt(a, n) - totalAt(b, n)).map((r, i) => [r.nr, i + 1]));
     const a = rank(full - 1), b = rank(full);
     const up = order.flatMap((r) => (a.has(r.nr) && b.has(r.nr) ? [{ r, from: a.get(r.nr)!, to: b.get(r.nr)! }] : [])).sort((x, y) => (y.from - y.to) - (x.from - x.to))[0];
     if (up && up.from > up.to) tiles.push({ label: `Grootste stijger ${short(stages[full - 1].name)}`, value: `${up.from}e → ${up.to}e`, sub: up.r.name });
@@ -169,10 +170,10 @@ function Progress({ stages, order, picked, colorOf, full }: Ctx & { full: number
           <LineChart data={data} margin={{ left: 0, right: 20, top: 8 }}>
             <CartesianGrid stroke="var(--grid)" vertical={false} />
             <XAxis dataKey="name" {...axis} padding={{ left: 16, right: 16 }} />
-            <YAxis {...axis} reversed domain={[0, max]} allowDataOverflow width={40} tickFormatter={(v) => (+v ? `+${v}` : "1e")} />
+            <YAxis {...axis} reversed domain={[0, max]} allowDataOverflow padding={{ top: 8 }} width={40} tickFormatter={(v) => (+v ? `+${v}` : "1e")} />
             <Tooltip content={({ active, label, payload }) => active && payload?.length ? (
               <Tip><b>Na {label}</b>{picked.map((r) => { const v = payload[0].payload[`r${r.nr}`]; return v == null ? null : <div key={r.nr}>{surname(r.name)}: {v ? `+${v.toFixed(3)}` : "leider"}</div>; })}</Tip>) : null} />
-            {rest.map((r) => <Line key={r.nr} dataKey={`r${r.nr}`} stroke="var(--border)" strokeWidth={1.5} dot={false} activeDot={false} isAnimationActive={false} />)}
+            {rest.map((r) => <Line key={r.nr} dataKey={`r${r.nr}`} stroke="var(--border)" strokeWidth={1.5} connectNulls={false} dot={false} activeDot={false} isAnimationActive={false} />)}
             {picked.map((r) => <Line key={r.nr} dataKey={`r${r.nr}`} stroke={colorOf(r.nr)!} strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />)}
           </LineChart>
         </ResponsiveContainer>
@@ -184,7 +185,7 @@ function Progress({ stages, order, picked, colorOf, full }: Ctx & { full: number
 }
 
 /** Snelheid tegenover inhoud: kortste afstand(en) tegen langste. */
-function Profile({ stages, order, colorOf, toggle }: Ctx) {
+function Profile({ stages, order, picked, colorOf, toggle }: Ctx) {
   const dist = stages.map((s) => s.comp?.distance.distance ?? 0);
   const min = Math.min(...dist);
   // Eén lange afstand: die de meeste rijders reden. De slotafstand is vaak alleen voor de top 8.
@@ -194,12 +195,12 @@ function Profile({ stages, order, colorOf, toggle }: Ctx) {
   const pts = order.flatMap((r) => {
     const x = avg(r.points.flatMap((p, i) => (dist[i] === min && p != null ? [p] : [])));
     const y = avg(r.points.flatMap((p, i) => (isLong(dist[i]) && p != null ? [p] : [])));
-    return x == null || y == null ? [] : [{ x, y, nr: r.nr, name: r.name, label: colorOf(r.nr) ? surname(r.name) : "" }];
+    return x == null || y == null ? [] : [{ x, y, nr: r.nr, name: r.name }];
   });
   const longName = `${long} m`;
   return (
     <Card>
-      <CardTitle>Sprinter of stayer</CardTitle>
+      <CardTitle>{long >= 3000 ? "Sprinter of stayer" : `${min} m tegenover ${long} m`}</CardTitle>
       {pts.length < 3 ? <p className="text-sm text-ink-2">Zichtbaar zodra drie rijders de {min} m én {longName} gereden hebben.</p> : (
         <>
           <div className="h-72">
@@ -212,11 +213,11 @@ function Profile({ stages, order, colorOf, toggle }: Ctx) {
                 <Tooltip content={({ active, payload }) => { const p = payload?.[0]?.payload as (typeof pts)[number] | undefined; return active && p ? <Tip><b>{p.name}</b><div>{min} m: {p.x.toFixed(3)}</div><div>{longName}: {p.y.toFixed(3)} per 500 m</div></Tip> : null; }} />
                 <Scatter data={pts} isAnimationActive={false} onClick={(p: unknown) => { const nr = (p as { nr?: number; payload?: { nr: number } }).nr ?? (p as { payload?: { nr: number } }).payload?.nr; if (nr != null) toggle(nr); }}>
                   {pts.map((p) => <Cell key={p.nr} fill={colorOf(p.nr) ?? "var(--text-2)"} fillOpacity={colorOf(p.nr) ? 1 : 0.45} stroke="var(--surface)" strokeWidth={2} className="cursor-pointer" />)}
-                  <LabelList dataKey="label" position="top" fill="var(--text)" fontSize={12} />
                 </Scatter>
               </ScatterChart>
             </ResponsiveContainer>
           </div>
+          <Legend items={picked.map((r) => ({ name: surname(r.name), color: colorOf(r.nr)! }))} />
           <p className="mt-1 text-xs text-ink-2">Tijd per 500 m op beide assen. Rechts = snel op de {min} m, boven = sterk op de {longName}. Rechtsboven zit de complete rijder. Tik op een punt om te kiezen.</p>
         </>
       )}

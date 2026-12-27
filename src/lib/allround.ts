@@ -38,10 +38,15 @@ export function stageNr(url: string): number {
 }
 
 export function buildStages(ch: IsuChampionship, comps: IsuCompetition[], results: Map<number, IsuResult[]>): Stage[] {
-  return ch.stages.map((s) => {
+  // Bij een ISU-sprint heten beide 500 m's hetzelfde: nummer ze dan zelf
+  const nameOf = (i: number) => {
+    const same = ch.stages.flatMap((s, j) => (s.name === ch.stages[i].name ? [j] : []));
+    return same.length > 1 ? `${same.indexOf(i) + 1}e ${ch.stages[i].name}` : ch.stages[i].name;
+  };
+  return ch.stages.map((s, i) => {
     const nr = stageNr(s.competition);
     const comp = comps.find((c) => c.scheduleNumber === nr) ?? null;
-    return { number: s.number, name: s.name, comp, nr, factor: (comp?.distance.distance ?? 500) / 500, results: results.get(nr) ?? [] };
+    return { number: s.number, name: nameOf(i), comp, nr, factor: (comp?.distance.distance ?? 500) / 500, results: results.get(nr) ?? [] };
   });
 }
 
