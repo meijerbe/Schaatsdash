@@ -137,3 +137,8 @@ Wedstrijden met pupillen/junioren in titel, categorie of competitie worden niet 
 Van een overgeslagen race bewaart de recorder alleen ronden + tijd (zonder naam), om de oude stand bij een wissel te herkennen.
 
 De job `schaatsdash-cronlog-cleanup` ruimt wekelijks de cronlogs van de schaatsdash-jobs ouder dan 7 dagen op.
+
+### Analyse-tab (`ChampionshipCharts.tsx`)
+
+Vier gekozen rijders met vaste kleur; verloop van het klassement (alleen volledig gereden afstanden), sprinter of stayer,
+winst/verlies per afstand (t.o.v. snelste of eigen PR), verschil per doorkomst en rondetijden met verval.

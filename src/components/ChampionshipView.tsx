@@ -111,7 +111,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
         })}
       </div>
 
-      <Tabs value={view} onChange={setView} items={[{ value: "stand", label: "Live stand" }, { value: "analyse", label: "Analyse" }]} />
+      <Tabs value={view} onChange={setView} items={[{ value: "stand", label: m.finished ? "Stand" : "Live stand" }, { value: "analyse", label: "Analyse" }]} />
       {view === "analyse" ? (
         <Suspense fallback={<Card className="text-sm text-ink-2">Grafieken laden…</Card>}>
           <ChampionshipAnalysis m={m} stages={stages} pbs={pbs} follow={followList} />
@@ -266,5 +266,5 @@ export function FollowStar({ on, onClick }: { on: boolean; onClick: () => void }
 }
 
 export const laneLabel = (l: string | null | undefined) => (l === "I" ? "binnenbaan" : l === "O" ? "buitenbaan" : "");
-/** "Femke van der Berg" → "van der Berg" */
-export const surname = (n: string) => n.split(" ").slice(1).join(" ") || n;
+/** "Jade Groenewoud" → "J. Groenewoud" (achternamen komen dubbel voor) */
+export const surname = (n: string) => { const [first, ...rest] = n.split(" "); return rest.length ? `${first[0]}. ${rest.join(" ")}` : n; };

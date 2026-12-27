@@ -37,7 +37,7 @@ export function PairChart({ riding, lapCount, lead }: { riding: ToRide[]; lapCou
           <LineChart data={data} margin={{ left: 0, right: 16, top: 8 }}>
             <CartesianGrid stroke="var(--grid)" vertical={false} />
             <XAxis dataKey="lap" {...axis} />
-            <YAxis {...axis} reversed width={44} domain={[(v: number) => Math.min(0, v), (v: number) => Math.max(0, v)]} tickFormatter={(v) => `${v > 0 ? "+" : ""}${(+v).toFixed(0)}s`} />
+            <YAxis {...axis} reversed width={44} domain={[(v: number) => Math.min(0, v), (v: number) => Math.max(0, v)]} tickFormatter={(v) => `${v > 0 ? "+" : ""}${(+v).toFixed(1)}`} />
             <ReferenceLine y={0} stroke="var(--text-2)" strokeDasharray="4 4" />
             <Tooltip content={({ active, payload, label }) => active && payload?.length ? (
               <Tip><b>Doorkomst {label}</b>{payload.map((p) => {
@@ -187,13 +187,16 @@ function Progress({ stages, order, picked, colorOf, full }: Ctx & { full: number
 function Profile({ stages, order, colorOf, toggle }: Ctx) {
   const dist = stages.map((s) => s.comp?.distance.distance ?? 0);
   const min = Math.min(...dist);
-  const isLong = (d: number) => (Math.max(...dist) > 1500 ? d >= 3000 : d > min);
+  // Eén lange afstand: die de meeste rijders reden. De slotafstand is vaak alleen voor de top 8.
+  const count = (d: number) => order.filter((r) => dist.some((x, i) => x === d && r.points[i] != null)).length;
+  const long = [...new Set(dist)].filter((d) => (Math.max(...dist) > 1500 ? d >= 3000 : d > min)).sort((a, b) => count(b) - count(a) || a - b)[0];
+  const isLong = (d: number) => d === long;
   const pts = order.flatMap((r) => {
     const x = avg(r.points.flatMap((p, i) => (dist[i] === min && p != null ? [p] : [])));
     const y = avg(r.points.flatMap((p, i) => (isLong(dist[i]) && p != null ? [p] : [])));
     return x == null || y == null ? [] : [{ x, y, nr: r.nr, name: r.name, label: colorOf(r.nr) ? surname(r.name) : "" }];
   });
-  const longName = [...new Set(dist.filter(isLong))].map((d) => `${d} m`).join(" en ");
+  const longName = `${long} m`;
   return (
     <Card>
       <CardTitle>Sprinter of stayer</CardTitle>
@@ -214,7 +217,7 @@ function Profile({ stages, order, colorOf, toggle }: Ctx) {
               </ScatterChart>
             </ResponsiveContainer>
           </div>
-          <p className="mt-1 text-xs text-ink-2">Rechts = snel op de {min} m, boven = sterk op {longName}. Rechtsboven zit de complete rijder. Tik op een punt om te kiezen.</p>
+          <p className="mt-1 text-xs text-ink-2">Tijd per 500 m op beide assen. Rechts = snel op de {min} m, boven = sterk op de {longName}. Rechtsboven zit de complete rijder. Tik op een punt om te kiezen.</p>
         </>
       )}
     </Card>
