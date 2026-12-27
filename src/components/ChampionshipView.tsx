@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Star } from "lucide-react";
 import { getPersonalBests, getResults, getSkaterBests, type IsuChampionship, type IsuCompetition, type IsuResult, type Src } from "@/lib/isu";
 import { buildAllround, buildStages, stageNr, type Row, type ToRide } from "@/lib/allround";
 import { useScopedFollow } from "@/lib/hooks";
 import { cn, fmtTime } from "@/lib/format";
-import { Card, CardTitle, Pill } from "./ui";
+import { Card, CardTitle, Pill, Tabs } from "./ui";
 
-const signed = (s: number, d = 2) => `${s < 0 ? "−" : "+"}${fmtTime(Math.abs(s), d)}`;
+const PairChart = lazy(() => import("./ChampionshipCharts").then((x) => ({ default: x.PairChart })));
+const ChampionshipAnalysis = lazy(() => import("./ChampionshipCharts").then((x) => ({ default: x.ChampionshipAnalysis })));
+
+export const signed = (s: number, d = 2) => `${s < 0 ? "−" : "+"}${fmtTime(Math.abs(s), d)}`;
 /** "3000 meter" / "1th 500m" → "3000 m" */
-const short = (n: string) => n.replace(/\s*met(er|re)s?$/i, " m").replace(/(\d)m$/, "$1 m").replace("1th", "1e").replace("1st", "1e").replace("2nd", "2e");
+export const short = (n: string) => n.replace(/\s*met(er|re)s?$/i, " m").replace(/(\d)m$/, "$1 m").replace("1th", "1e").replace("1st", "1e").replace("2nd", "2e");
 const pts = (p: number | null) => (p == null ? "–" : p.toFixed(3));
 
 /** Uitslagen van alle afstanden: live elke 3 s, de rest alleen als er iets wijzigt. */
@@ -75,7 +78,8 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
   src: Src; eventId: string; ch: IsuChampionship; comps: IsuCompetition[]; go: (h: string) => void;
 }) {
   const { results, pbs, error, loaded } = useStageData(src, eventId, ch, comps);
-  const { follow, toggle } = useScopedFollow(`${src}:${eventId}:${ch.category}`);
+  const [view, setView] = useState<"stand" | "analyse">("stand");
+  const { follow, followList, toggle } = useScopedFollow(`${src}:${eventId}:${ch.category}`);
   const stages = useMemo(() => buildStages(ch, comps, results), [ch, comps, results]);
   const m = useMemo(() => buildAllround(stages, pbs), [stages, pbs]);
 
@@ -107,6 +111,12 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
         })}
       </div>
 
+      <Tabs value={view} onChange={setView} items={[{ value: "stand", label: "Live stand" }, { value: "analyse", label: "Analyse" }]} />
+      {view === "analyse" ? (
+        <Suspense fallback={<Card className="text-sm text-ink-2">Grafieken laden…</Card>}>
+          <ChampionshipAnalysis m={m} stages={stages} pbs={pbs} follow={followList} />
+        </Suspense>
+      ) : (<>
       {riding.length > 0 && (
         <Card className="border-good/50">
           <CardTitle right={<Pill tone="live">Rit {riding[0].pair}</Pill>}>Nu op het ijs · {m.cur.name}</CardTitle>
@@ -132,6 +142,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
               </div>
             ))}
           </div>
+          {m.lead && <Suspense fallback={null}><PairChart riding={riding} lapCount={lapCount} lead={surname(m.lead.name)} /></Suspense>}
         </Card>
       )}
 
@@ -215,6 +226,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
           </div>
         )}
       </div>
+      </>)}
     </div>
   );
 }

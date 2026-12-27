@@ -25,6 +25,7 @@ export interface ToRide extends Row {
   needLead: number | null; needPodium: number | null;
   /** onderweg: laatste doorkomst en virtueel verschil met de klassementsleider op dat punt */
   lap: number; passage: number | null; virtual: number | null;
+  /** hetzelfde verschil bij elke doorkomst tot nu toe */ virtualLaps: { lap: number; d: number }[];
 }
 export interface Projection { row: Row; total: number; complete: boolean }
 
@@ -115,6 +116,10 @@ export function buildAllround(stages: Stage[], pbs: Map<number, Map<number, numb
         pb: row.skaterId != null ? pbs.get(cur.nr)?.get(row.skaterId) ?? null : null,
         needLead: row.done >= k ? need(lead) : null, needPodium: row.done >= k ? need(third) : null,
         lap: last?.number ?? 0, passage,
+        virtualLaps: row.done < k ? [] : (r?.laps ?? []).flatMap((l) => {
+          const a = parseTime(l.passageTime), b = parseTime(leadRes?.laps.find((x) => x.number === l.number)?.passageTime);
+          return a == null || b == null ? [] : [{ lap: l.number, d: +(a - b - (leadPrev - prev) * cur.factor).toFixed(2) }];
+        }),
         virtual: passage != null && ref != null && row.done >= k ? passage - ref - (leadPrev - prev) * cur.factor : null,
       };
     })

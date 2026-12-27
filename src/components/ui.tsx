@@ -38,7 +38,7 @@ export function Tabs<T extends string>({
   value, onChange, items,
 }: { value: T; onChange: (v: T) => void; items: { value: T; label: string }[] }) {
   return (
-    <div role="tablist" className="inline-flex rounded-xl bg-surface-2 p-1">
+    <div role="tablist" className="inline-flex w-fit rounded-xl bg-surface-2 p-1">
       {items.map((it) => (
         <button
           key={it.value}
