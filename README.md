@@ -149,3 +149,11 @@ winst/verlies per afstand (t.o.v. snelste of eigen PR), verschil per doorkomst e
 - Nodig-lijn (streepjes): van de laatste doorkomst (of de start) recht naar het doel, de leiding of plek 3. Benodigde ronde = resterende tijd / resterende ronden.
 - Iedereen op één as: gereden, op het ijs (tussenstand) en nog te rijden (als de rijder zijn PR rijdt).
 - Lagen en doel worden per browser bewaard (`sd-live-lagen`, `sd-live-doel`). "Automatisch" volgt de rit op het ijs, de top 3 en gevolgde rijders.
+
+### Rit tegen PR-schema (`api/pr.ts`, `src/lib/prpace.ts`, `PrPace.tsx`)
+
+De bron geeft bij een PR wel tijd, datum en baan, maar geen ronden. `api/pr.ts` zoekt daarom het evenement (KNSB en ISU) op
+baan en datum, en daarin de rijder op achternaam en eindtijd. Is de race er niet, dan wordt het PR verdeeld volgens het verloop
+van de 7 rijders met de dichtstbijzijnde eindtijd. Getoetst op de 5000 m mannen van het NK 2027 (20 ritten, telkens de eigen rit
+weggelaten): gemiddeld 1,4 s ernaast per doorkomst, tegen 2,2 s bij één gemiddeld tempo en 2,4 s bij opening + vlakke ronden.
+"Koers op" = PR x (huidige doorkomst / schema op dat punt).

@@ -114,7 +114,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
       <Tabs value={view} onChange={setView} items={[{ value: "stand", label: m.finished ? "Stand" : "Live stand" }, { value: "analyse", label: "Analyse" }]} />
       {view === "analyse" ? (
         <Suspense fallback={<Card className="text-sm text-ink-2">Grafieken laden…</Card>}>
-          <ChampionshipAnalysis m={m} stages={stages} pbs={pbs} follow={followList} />
+          <ChampionshipAnalysis src={src} m={m} stages={stages} pbs={pbs} follow={followList} />
         </Suspense>
       ) : (<>
       {riding.length > 0 && (
@@ -151,7 +151,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
       )}
       {(m.riddenNow || riding.length > 0) && (
         <Suspense fallback={<Card className="h-96 text-sm text-ink-2">Grafiek laden…</Card>}>
-          <LiveCharts key={m.cur.nr} m={m} follow={followList} />
+          <LiveCharts key={m.cur.nr} m={m} follow={followList} src={src} pbs={pbs} />
         </Suspense>
       )}
 

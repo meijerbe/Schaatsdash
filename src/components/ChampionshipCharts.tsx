@@ -2,7 +2,9 @@ import { useMemo, useState } from "react";
 import {
   CartesianGrid, Cell, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from "recharts";
-import type { IsuResult } from "@/lib/isu";
+import type { IsuResult, Src } from "@/lib/isu";
+import { usePaces } from "@/lib/prpace";
+import { PrPace } from "./PrPace";
 import { skaterName } from "@/lib/isu";
 import { isDone, type buildAllround, type Row, type Stage } from "@/lib/allround";
 import { useSlots } from "@/lib/hooks";
@@ -21,8 +23,8 @@ function Tip({ children }: { children: React.ReactNode }) {
 }
 
 /** Analyse van een allround- of sprinttoernooi. */
-export function ChampionshipAnalysis({ m, stages, pbs, follow }: {
-  m: Model; stages: Stage[]; pbs: Map<number, Map<number, number>>; follow: number[];
+export function ChampionshipAnalysis({ src, m, stages, pbs, follow }: {
+  src: Src; m: Model; stages: Stage[]; pbs: Map<number, Map<number, number>>; follow: number[];
 }) {
   // Afstanden die helemaal klaar zijn; een halve afstand zou het verloop vertekenen
   const full = m.finished ? stages.length : m.k;
@@ -69,7 +71,7 @@ export function ChampionshipAnalysis({ m, stages, pbs, follow }: {
         <Profile {...ctx} />
       </div>
       <Matrix {...ctx} pbs={pbs} />
-      <Distance {...ctx} />
+      <Distance {...ctx} src={src} pbs={pbs} />
     </div>
   );
 }
@@ -242,10 +244,11 @@ function Matrix({ stages, order, colorOf, toggle, pbs }: Ctx & { pbs: Map<number
 }
 
 /** Eén afstand uitgediept: verschil per doorkomst en rondetijden. */
-function Distance({ stages, order, picked, colorOf, dashOf, toggle }: Ctx) {
+function Distance({ stages, order, picked, colorOf, dashOf, toggle, src, pbs }: Ctx & { src: Src; pbs: Map<number, Map<number, number>> }) {
   const avail = stages.filter((s) => s.results.some(isDone) && (s.comp?.distance.lapCount ?? 0) >= 3);
   const [nr, setNr] = useState<number | null>(null);
   const s = avail.find((x) => x.nr === nr) ?? avail.at(-1);
+  const pace = usePaces(src, s, pbs);
   if (!s) return null;
   const done = s.results.filter(isDone).sort((a, b) => (parseTime(a.time) ?? 0) - (parseTime(b.time) ?? 0));
   const ref = done[0];
@@ -289,6 +292,10 @@ function Distance({ stages, order, picked, colorOf, dashOf, toggle }: Ctx) {
             <p className="mt-1 text-xs text-ink-2">Stippellijn = {skaterName(ref)}, de snelste. Een lijn die stijgt, komt dichterbij; een lijn die daalt, verliest.</p>
           </>
         ) : <p className="text-sm text-ink-2">Geen van de gekozen rijders heeft deze afstand al gereden.</p>}
+      </Card>
+      <Card>
+        <CardTitle>Rit tegen eigen PR-schema · {short(s.name)}</CardTitle>
+        <PrPace {...pace} lapCount={lapCount} riders={picked.map((r) => ({ nr: r.nr, name: surname(r.name), riding: false, color: colorOf(r.nr)!, ring: !!dashOf(r.nr) }))} />
       </Card>
       <Card className="p-0!">
         <div className="p-4 pb-1"><CardTitle>Rondetijden · {short(s.name)}</CardTitle></div>

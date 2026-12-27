@@ -3,6 +3,9 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import { Eye, EyeOff } from "lucide-react";
 import type { buildAllround, Course } from "@/lib/allround";
 import { useSlots, useStored } from "@/lib/hooks";
+import { usePaces } from "@/lib/prpace";
+import type { Src } from "@/lib/isu";
+import { PrPace } from "./PrPace";
 import { cn, fmtTime } from "@/lib/format";
 import { Card, CardTitle, Tabs } from "./ui";
 import { short, signed, surname } from "./ChampionshipView";
@@ -10,9 +13,9 @@ import { short, signed, surname } from "./ChampionshipView";
 type Model = ReturnType<typeof buildAllround>;
 type Goal = "1e" | "3e";
 const axis = { stroke: "var(--text-2)", fontSize: 12, tickLine: false, axisLine: false } as const;
-const LAYERS = { gereden: "Gereden", ijs: "Op het ijs", wacht: "Moet nog", nodig: "Nodig-lijnen", podium: "Podiumgrens", labels: "Namen" } as const;
+const LAYERS = { gereden: "Gereden", ijs: "Op het ijs", wacht: "Moet nog", nodig: "Nodig-lijnen", podium: "Podiumgrens", labels: "Namen", pr: "PR-schema" } as const;
 type Layer = keyof typeof LAYERS;
-const ON: Record<Layer, boolean> = { gereden: true, ijs: true, wacht: true, nodig: true, podium: true, labels: true };
+const ON: Record<Layer, boolean> = { gereden: true, ijs: true, wacht: true, nodig: true, podium: true, labels: true, pr: true };
 const trunc2 = (x: number) => Math.floor(x * 100 + 1e-6) / 100;
 
 /** Wat een rijder nog moet doen om op `gap` seconden van de huidige leider te eindigen. */
@@ -24,7 +27,8 @@ function needOf(c: Course, m: Model, gap: number, lapCount: number) {
 }
 
 /** Live-grafieken bij het klassement: verloop met benodigde lijn per rijder, en de stand op één as. */
-export function LiveCharts({ m, follow }: { m: Model; follow: number[] }) {
+export function LiveCharts({ m, follow, src, pbs }: { m: Model; follow: number[]; src: Src; pbs: Map<number, Map<number, number>> }) {
+  const pace = usePaces(src, m.cur, pbs);
   const [layers, setLayers] = useStored<Record<Layer, boolean>>("sd-live-lagen", ON);
   const [goal, setGoal] = useStored<Goal>("sd-live-doel", "1e");
   // null = automatisch: rit op het ijs, volgende rit, top 3 en gevolgde rijders
@@ -64,7 +68,7 @@ export function LiveCharts({ m, follow }: { m: Model; follow: number[] }) {
       <CardTitle>{m.finished ? "Slotafstand" : "Race om de koppositie"} · {short(m.cur.name)}</CardTitle>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {!m.finished && m.podiumGap != null && <Tabs<Goal> value={goal} onChange={setGoal} items={[{ value: "1e", label: "Doel: 1e" }, { value: "3e", label: "Doel: podium" }]} />}
-        {(Object.keys(LAYERS) as Layer[]).filter((l) => !m.finished || l === "podium" || l === "labels").map((l) => (
+        {(Object.keys(LAYERS) as Layer[]).filter((l) => !m.finished || l === "podium" || l === "labels" || l === "pr").map((l) => (
           <button key={l} aria-pressed={on(l)} onClick={() => setLayers({ ...ON, ...layers, [l]: !on(l) })}
             className={cn("inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm", on(l) ? "border-transparent bg-surface-2" : "border-line text-ink-2")}>
             {on(l) ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}{LAYERS[l]}
@@ -88,6 +92,13 @@ export function LiveCharts({ m, follow }: { m: Model; follow: number[] }) {
           <Ladder {...ctx} list={visible} />
         </div>
       </div>
+      {on("pr") && (
+        <div className="mt-6 border-t border-line pt-4">
+          <h3 className="mb-2 text-sm font-semibold">Rit tegen eigen PR-schema</h3>
+          <PrPace {...pace} lapCount={lapCount} focus={focus}
+            riders={visible.filter((c) => sel.includes(c.nr) && c.state !== "wacht").map((c) => ({ nr: c.nr, name: surname(c.name), riding: c.state === "ijs", color: slots.get(c.nr)!.color, ring: slots.get(c.nr)!.ring }))} />
+        </div>
+      )}
     </Card>
   );
 }
