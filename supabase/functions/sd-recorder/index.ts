@@ -32,6 +32,8 @@ const nrOf = (d: Doc, i: number) => {
   const x = n(d.Shownummer) ?? n(d.Beennummer);
   return x != null && Number.isInteger(x) ? x : 9000 + i;
 };
+// Pupillen en junioren worden niet opgeslagen (zelfde patroon als kolom races.youth)
+const YOUTH = /pupil|junior|\bjun\b|jeugd|\bkids\b|welpen/i;
 const str = (v: unknown) => (v == null || v === "" ? null : String(v));
 const date = (v: unknown): string | null =>
   v && typeof v === "object" && "$date" in (v as object) ? new Date(Number((v as { $date: number }).$date)).toISOString() : str(v);
@@ -145,16 +147,31 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
       if (!startsAt || !docs.length) return;
       const raceKey = `${track}|${startsAt}`;
 
+      // Zonder naam of nummer: ronden + tijd in ms is genoeg om een oude stand te herkennen
+      const sig = (d: Doc) => `${d.AantalRonden}|${d.TijdSort}`;
+      const ridden = (l: Doc[]) => l.filter((d) => (n(d.AantalRonden) ?? 0) > 0 && d.TijdSort != null).map(sig);
+      const skipKey = `overgeslagen:${track}`;
+
+      if (YOUTH.test([info?.naam, info?.categorie, info?.competitie].map((x) => str(x) ?? "").join(" "))) {
+        const sigs = ridden(docs);
+        if (sigs.length) {
+          await sql`insert into schaatsdash.config (key, value) values (${skipKey}, ${JSON.stringify(sigs)})
+            on conflict (key) do update set value = excluded.value`;
+        }
+        return;
+      }
+
       // De baan krijgt eerst de naam van de volgende wedstrijd en pas later een lege stand. Zolang er nog
       // rijders in staan met exact dezelfde ronden en tijd als in de vorige race, is dit de oude stand.
       if (!fresh.has(raceKey)) {
-        const [prev] = await sql`
-          select data -> 'stand' as stand from schaatsdash.standings
-          where race_key like ${track + "|%"} and race_key <> ${raceKey}
-          order by captured_at desc limit 1`;
-        const sig = (d: Doc) => `${d.Relatienummer}|${d.AantalRonden}|${d.TijdSort}`;
-        const old = new Set(((prev?.stand ?? []) as Doc[]).filter((d) => (n(d.AantalRonden) ?? 0) > 0).map(sig));
-        if (docs.some((d) => old.has(sig(d)))) return;
+        const [[prev], [skipped]] = await Promise.all([
+          sql`select data -> 'stand' as stand from schaatsdash.standings
+            where race_key like ${track + "|%"} and race_key <> ${raceKey}
+            order by captured_at desc limit 1`,
+          sql`select value from schaatsdash.config where key = ${skipKey}`,
+        ]);
+        const old = new Set([...ridden((prev?.stand ?? []) as Doc[]), ...(JSON.parse(skipped?.value ?? "[]") as string[])]);
+        if (ridden(docs).some((x) => old.has(x))) return;
         fresh.add(raceKey);
       }
 

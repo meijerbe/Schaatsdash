@@ -129,3 +129,11 @@ beperkt (alleen de lopende afstand elke 3 s, met cache op de proxy).
 Livemarathon hernoemt een baan voordat de oude stand is gewist. De recorder schrijft pas weg als geen enkele rijder nog
 dezelfde ronden en tijd heeft als in de vorige race. Eerdere vervuilde rijen worden niet verwijderd, maar weggefilterd door
 de views `schaatsdash.valid_standings` en `schaatsdash.valid_passages`.
+
+## Pupillen en junioren
+
+Wedstrijden met pupillen/junioren in titel, categorie of competitie worden niet opgenomen en niet door `sd-read` geleverd
+(kolom `races.youth`, zelfde patroon in de recorder). Jeugdrijders in een gemengde categorie zijn niet te herkennen.
+Van een overgeslagen race bewaart de recorder alleen ronden + tijd (zonder naam), om de oude stand bij een wissel te herkennen.
+
+De job `schaatsdash-cronlog-cleanup` ruimt wekelijks de cronlogs van de schaatsdash-jobs ouder dan 7 dagen op.

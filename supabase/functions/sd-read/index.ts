@@ -36,19 +36,19 @@ Deno.serve(async (req) => {
         select r.race_key, r.track, r.title, r.category, r.competition, r.starts_at, r.laps_total,
                (select count(*) from schaatsdash.riders x where x.race_key = r.race_key)::int as riders,
                (select max(lap) from schaatsdash.valid_passages p where p.race_key = r.race_key) as laps_recorded
-        from schaatsdash.races r order by r.starts_at desc limit 100`;
+        from schaatsdash.races r where not r.youth order by r.starts_at desc limit 100`;
       return json(rows, 200, 60);
     }
 
     let key = q.get("race");
     const track = q.get("track");
     if (!key && track) {
-      const [r] = await sql`select race_key from schaatsdash.races where track = ${track} order by starts_at desc limit 1`;
+      const [r] = await sql`select race_key from schaatsdash.races where track = ${track} and not youth order by starts_at desc limit 1`;
       key = r?.race_key ?? null;
     }
     if (!key) return json({ error: "Geen opgenomen wedstrijd" }, 404);
 
-    const [race] = await sql`select * from schaatsdash.races where race_key = ${key}`;
+    const [race] = await sql`select * from schaatsdash.races where race_key = ${key} and not youth`;
     if (!race) return json({ error: "Onbekende wedstrijd" }, 404);
     const [riders, passages, [standing]] = await Promise.all([
       sql`select nr, name, sponsor, relatienummer from schaatsdash.riders where race_key = ${key}`,
