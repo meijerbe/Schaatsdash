@@ -42,31 +42,34 @@ export function PrPace({ riders, paces, lapCount, loading, failed, focus = null 
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <div className="mt-2 overflow-x-auto">
-        <table className="tabular w-full text-sm">
-          <thead className="text-xs text-ink-2"><tr><th className="py-1 text-left">Rijder</th><th className="px-2 text-right">PR</th><th className="px-2 text-right">Verschil</th><th className="px-2 text-right">Nodig per ronde</th><th className="px-2 text-right">Koers op</th></tr></thead>
-          <tbody>
-            {[...list].sort((a, b) => Number(b.riding) - Number(a.riding) || a.p.diff.at(-1)!.d - b.p.diff.at(-1)!.d).map(({ p, ...r }) => {
-              const d = p.diff.at(-1)!.d;
-              return (
-                <tr key={r.nr} className="border-t border-line align-top">
-                  <td className="py-1.5 pr-2">
-                    <span className="flex items-center gap-1.5 whitespace-nowrap font-medium"><span className="size-2.5 shrink-0 rounded-full border-2" style={{ borderColor: r.color, background: r.ring ? "transparent" : r.color }} />{r.name}</span>
-                    <span className="block pl-4 text-xs text-ink-2">{p.race ? `${p.race.city}, ${new Date(p.race.date).getFullYear()}${(p.race.altitude ?? 0) >= 1000 ? " (hoogland)" : ""}` : "PR-race onbekend"}{!p.real && " · geschat schema"}</span>
-                  </td>
-                  <td className="px-2 py-1.5 text-right text-ink-2">{fmtTime(p.pb, 2)}</td>
-                  <td className={cn("px-2 py-1.5 text-right font-semibold", d < 0 && "text-good")}>{signed(d)}{p.done && d < 0 && " PR"}</td>
-                  <td className="whitespace-nowrap px-2 py-1.5 text-right">{p.needLap != null ? <>{p.left}× <b>{p.needLap.toFixed(1)}</b>{p.lastLap != null && <span className="block text-xs text-ink-2">laatste {p.lastLap.toFixed(1)}, {p.real ? "toen" : "schema"} {p.planLap!.toFixed(1)}</span>}</> : "–"}</td>
-                  <td className="px-2 py-1.5 text-right">{p.expected != null ? fmtTime(p.expected, 1) : "–"}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ul className="mt-2 grid gap-1.5 lg:grid-cols-2">
+        {[...list].sort((a, b) => Number(b.riding) - Number(a.riding) || a.p.diff.at(-1)!.d - b.p.diff.at(-1)!.d).map(({ p, ...r }) => {
+          const d = p.diff.at(-1)!.d;
+          return (
+            <li key={r.nr} className="tabular flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2 text-sm">
+              <span className="mt-1.5 size-2.5 shrink-0 rounded-full border-2" style={{ borderColor: r.color, background: r.ring ? "transparent" : r.color }} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{r.name}</span>
+                <span className="block text-xs text-ink-2">
+                  PR {fmtTime(p.pb, 2)}{p.race && ` · ${p.race.city} ${new Date(p.race.date).getFullYear()}${(p.race.altitude ?? 0) >= 1000 ? " (hoogland)" : ""}`}{!p.real && " · geschat schema"}
+                </span>
+                {p.needLap != null && (
+                  <span className="block text-xs text-ink-2">
+                    Voor PR nog {p.left}× <b className="text-ink">{p.needLap.toFixed(1)}</b>{p.lastLap != null && `, laatste ronde ${p.lastLap.toFixed(1)} (${p.real ? "toen" : "schema"} nog ${p.planLap!.toFixed(1)})`}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 text-right">
+                <span className={cn("block font-semibold", d < 0 && "text-good")}>{signed(d)}{p.done && d < 0 && " PR"}</span>
+                {p.expected != null && <span className="block text-xs text-ink-2">koers {fmtTime(p.expected, 1)}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
       <p className="mt-2 text-xs text-ink-2">
         Boven de lijn = sneller dan het eigen PR-schema op dat punt. Het schema bestaat uit de echte doorkomsten van de PR-race. "Geschat schema": die ronden zijn niet te vinden, dan is het PR verdeeld zoals vergelijkbare rijders hun race opbouwen.
-        {failed && " Opzoeken van PR-races is mislukt, dus alle schema's zijn nu geschat."}
+        {" "}Koers = eindtijd als de rit zo doorloopt.{failed && " Opzoeken van PR-races is mislukt, dus alle schema's zijn nu geschat."}
         {missing.length > 0 && ` Zonder schema: ${missing.join(", ")}.`}
       </p>
     </div>
