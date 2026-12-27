@@ -70,7 +70,7 @@ export function IndividualView({ comp, results, pbs, follow, onToggleFollow }: {
           </div>
         </Card>
       )}
-      <Card className="p-0 lg:row-span-2">
+      <Card className="p-0! lg:row-span-2">
         <div className="p-4 pb-2"><CardTitle>Uitslag</CardTitle></div>
         <div className="overflow-x-auto">
           <table className="tabular w-full text-sm">
@@ -124,7 +124,7 @@ export function IndividualView({ comp, results, pbs, follow, onToggleFollow }: {
             </ResponsiveContainer>
           </div>
           <Legend shown={shown} />
-          <p className="mt-1 text-xs text-ink-2">Positie na elke ronde over alle ritten heen. Een dalende lijn = sterker slot dan de concurrentie.</p>
+          <p className="mt-1 text-xs text-ink-2">Positie na elke ronde over alle ritten heen. Een stijgende lijn = sterker slot dan de concurrentie.</p>
         </Card>
       )}
 
@@ -145,8 +145,8 @@ export function IndividualView({ comp, results, pbs, follow, onToggleFollow }: {
         </div>
         <Legend shown={shown} />
         <p className="mt-1 text-xs text-ink-2">
-          Openingsronde weggelaten (kortere afstand vanaf de start).{winner?.time ? ` Winnaar: ${skaterName(winner)} in ${winner.time}.` : ""}
-          {isLong && winner ? ` Gemiddelde ronde winnaar: ${fmtTime(avgLap(winner), 2)} s.` : ""}
+          Openingsronde weggelaten (kortere afstand vanaf de start).{winner?.time ? ` ${comp.isLive ? "Snelste tot nu toe" : "Winnaar"}: ${skaterName(winner)} in ${winner.time}.` : ""}
+          {isLong && winner ? ` Gemiddelde ronde daarvan: ${fmtTime(avgLap(winner), 2)} s.` : ""}
         </p>
       </Card>
     </div>

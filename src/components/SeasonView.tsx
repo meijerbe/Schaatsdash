@@ -144,7 +144,7 @@ export function SeasonView({ go }: { go: (h: string) => void }) {
             <Kpi label="Met rondedata" value={races.filter((r) => r.full).length} hint="nodig voor kopwerk" />
           </div>
 
-          <Card className="overflow-hidden p-0">
+          <Card className="overflow-hidden p-0!">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-sm">
                 <thead className="bg-surface-2 text-xs text-ink-2">

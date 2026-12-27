@@ -5,7 +5,7 @@
  * Alleen lees-paden onder /events/ zijn toegestaan. Korte cache bij live wedstrijden.
  */
 const UPSTREAM: Record<string, string> = { isu: "https://api.isuresults.eu", knsb: "https://live-api.schaatsen.nl" };
-const ALLOWED = /^\/events\/(\?page=\d+|[\w-]+\/(competitions\/(\d+\/(results|personal-bests)\/)?|championships\/([\w-]+\/standings\/)?|schedule\/)?)?$/;
+const ALLOWED = /^\/skaters\/\d+\/personal-best\/$|^\/events\/(\?page=\d+|[\w-]+\/(competitions\/(\d+\/(results|personal-bests)\/)?|championships\/([\w-]+\/standings\/)?|schedule\/)?)?$/;
 
 export async function GET(req: Request): Promise<Response> {
   const q = new URL(req.url).searchParams;
@@ -15,7 +15,7 @@ export async function GET(req: Request): Promise<Response> {
   const res = await fetch(base + path, { headers: { accept: "application/json" } });
   const body = await res.text();
   // Resultaten wijzigen live; kalender en wedstrijdlijsten mogen langer in de cache
-  const maxAge = /\/(results|standings)\/$/.test(path) ? 3 : path.endsWith("/competitions/") ? 10 : path.endsWith("/personal-bests/") ? 3600 : 60;
+  const maxAge = /\/(results|standings)\/$/.test(path) ? 3 : path.endsWith("/competitions/") ? 10 : /personal-bests?\/$/.test(path) ? 3600 : 60;
   return new Response(body, {
     status: res.status,
     headers: {

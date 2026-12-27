@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Star } from "lucide-react";
-import { getPersonalBests, getResults, type IsuChampionship, type IsuCompetition, type IsuResult, type Src } from "@/lib/isu";
+import { getPersonalBests, getResults, getSkaterBests, type IsuChampionship, type IsuCompetition, type IsuResult, type Src } from "@/lib/isu";
 import { buildAllround, buildStages, stageNr, type Row, type ToRide } from "@/lib/allround";
 import { useScopedFollow } from "@/lib/hooks";
 import { cn, fmtTime } from "@/lib/format";
 import { Card, CardTitle, Pill } from "./ui";
 
 const signed = (s: number, d = 2) => `${s < 0 ? "−" : "+"}${fmtTime(Math.abs(s), d)}`;
+/** "3000 meter" / "1th 500m" → "3000 m" */
+const short = (n: string) => n.replace(/\s*met(er|re)s?$/i, " m").replace(/(\d)m$/, "$1 m").replace("1th", "1e").replace("1st", "1e").replace("2nd", "2e");
 const pts = (p: number | null) => (p == null ? "–" : p.toFixed(3));
 
 /** Uitslagen van alle afstanden: live elke 3 s, de rest alleen als er iets wijzigt. */
@@ -41,7 +43,31 @@ function useStageData(src: Src, eventId: string, ch: IsuChampionship, comps: Isu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src, eventId, versions]);
 
-  return { results, pbs, error, loaded: nrs.every((n) => results.has(n)) };
+  // PR's per afstand verschijnen pas met de startlijst. Voor de afstanden daarna: het rijdersprofiel (één keer per rijder).
+  const [bests, setBests] = useState<Map<number, Map<string, number>>>(new Map());
+  const ids = [...new Set((results.get(nrs[0]) ?? []).flatMap((r) => (r.competitor.skater ? [r.competitor.skater.id] : [])))].sort((a, b) => a - b).join(",");
+  const open = nrs.some((n) => { const c = comps.find((x) => x.scheduleNumber === n); return !c?.isOfficial; });
+  useEffect(() => {
+    if (!ids || !open) return;
+    const ac = new AbortController();
+    Promise.all(ids.split(",").map(Number).map((id) => getSkaterBests(src, id, ac.signal).then((m) => [id, m] as const, () => null)))
+      .then((l) => { if (!ac.signal.aborted) setBests(new Map(l.filter((x) => x != null))); });
+    return () => ac.abort();
+  }, [src, ids, open]);
+
+  const merged = useMemo(() => {
+    const out = new Map<number, Map<number, number>>();
+    for (const n of key.split(",").map(Number)) {
+      const dist = comps.find((c) => c.scheduleNumber === n)?.distance.identifier;
+      const m = new Map<number, number>();
+      if (dist) for (const [id, b] of bests) { const t = b.get(dist); if (t != null) m.set(id, t); }
+      for (const [id, t] of pbs.get(n) ?? []) m.set(id, t);
+      out.set(n, m);
+    }
+    return out;
+  }, [key, comps, bests, pbs]);
+
+  return { results, pbs: merged, error, loaded: nrs.every((n) => results.has(n)) };
 }
 
 /** Allround- of sprinttoernooi: virtueel klassement, wie moet nog rijden en wat is er nodig. */
@@ -72,7 +98,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
           return (
             <button key={s.nr} onClick={() => go(`/${src}/${eventId}/${s.nr}`)}
               className={cn("rounded-xl border border-line px-3 py-2 text-left hover:bg-surface-2", i === m.k && !m.finished && "border-accent")}>
-              <span className="block font-semibold">{s.name}</span>
+              <span className="block font-semibold">{short(s.name)}</span>
               <span className={cn("block text-xs", state === "live" ? "font-semibold text-good" : "text-ink-2")}>
                 {state || (s.comp ? new Date(s.comp.start).toLocaleString("nl-NL", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "gepland")}
               </span>
@@ -110,7 +136,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
       )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <Card className="p-0">
+        <Card className="p-0!">
           <div className="p-4 pb-1">
             <CardTitle>{m.finished ? "Eindklassement" : m.upTo === 0 ? "Klassement" : `Klassement na ${stages[m.upTo - 1].name}${m.riddenNow ? " (virtueel)" : ""}`}</CardTitle>
             {m.riddenNow && !m.finished && <p className="-mt-2 mb-2 text-xs text-ink-2">Alleen rijders die de {m.cur.name} al gereden hebben ({m.ranking.length} van {m.ranking.length + m.toRide.length}).</p>}
@@ -121,8 +147,8 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
                 <tr>
                   <th className="w-9" /><th className="px-1 py-2 text-left">Pl</th><th className="text-left">Naam</th>
                   <th className="px-2 text-right">Punten</th>
-                  <th className="px-3 text-right">Achter <span className="font-normal">({m.refStage.name})</span></th>
-                  {stages.map((s) => <th key={s.nr} className="px-2 text-right">{s.name}</th>)}
+                  <th className="px-3 text-right"><span className="block">Achter</span><span className="block whitespace-nowrap font-normal">op {short(m.refStage.name)}</span></th>
+                  {stages.map((s) => <th key={s.nr} className="whitespace-nowrap px-2 text-right">{short(s.name)}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -155,7 +181,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
 
         {!m.finished && (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-            <Card className="p-0">
+            <Card className="p-0!">
               <div className="p-4 pb-1"><CardTitle>Moet nog rijden · {m.cur.name}</CardTitle></div>
               <div className="overflow-x-auto">
                 <table className="tabular w-full text-sm">
@@ -183,7 +209,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
                     </li>
                   ))}
                 </ol>
-                <p className="mt-2 text-xs text-ink-2">Gereden punten plus het PR op elke resterende afstand. PR's komen vaak van snelle hooglandbanen, dus dit is een richting en geen voorspelling.</p>
+                <p className="mt-2 text-xs text-ink-2">Gereden punten plus het PR op elke resterende afstand. PR’s komen vaak van snelle hooglandbanen, dus dit is een richting en geen voorspelling.</p>
               </Card>
             )}
           </div>

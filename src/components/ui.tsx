@@ -46,7 +46,7 @@ export function Tabs<T extends string>({
           aria-selected={value === it.value}
           onClick={() => onChange(it.value)}
           className={cn(
-            "h-9 rounded-lg px-3 text-sm font-medium transition sm:px-4",
+            "h-9 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition sm:px-4",
             value === it.value ? "bg-surface text-ink shadow-sm" : "text-ink-2 hover:text-ink",
           )}
         >

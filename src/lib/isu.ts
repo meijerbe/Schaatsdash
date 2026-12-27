@@ -72,6 +72,14 @@ export const getPersonalBests = (src: Src, eventId: string, nr: number, signal?:
   isuGet<{ skaterId: number; time: string | null }[]>(src, `/events/${eventId}/competitions/${nr}/personal-bests/`, signal)
     .then((l) => new Map(l.flatMap((x) => { const t = parseTime(x.time); return t == null ? [] : [[x.skaterId, t] as const]; })));
 
+/** Alle PR's van één rijder: afstand-id ("ID_1500") → seconden */
+export const getSkaterBests = (src: Src, skaterId: number, signal?: AbortSignal) =>
+  isuGet<{ distance: string; time: string | null }[]>(src, `/skaters/${skaterId}/personal-best/`, signal).then((l) => {
+    const m = new Map<string, number>();
+    for (const x of l) { const t = parseTime(x.time); if (t != null && t < (m.get(x.distance) ?? Infinity)) m.set(x.distance, t); }
+    return m;
+  });
+
 export const skaterName = (r: IsuResult) =>
   r.competitor.skater ? `${r.competitor.skater.firstName} ${r.competitor.skater.lastName}` : r.competitor.team?.name ?? `#${r.competitor.number}`;
 export const country = (r: IsuResult) => r.competitor.skater?.country ?? r.competitor.team?.country ?? null;

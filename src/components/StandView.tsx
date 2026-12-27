@@ -86,7 +86,7 @@ export function StandView({ m, follow, onToggleFollow }: {
   });
 
   return (
-    <Card className="p-0">
+    <Card className="p-0!">
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
         <input
           value={q}
