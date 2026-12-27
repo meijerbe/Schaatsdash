@@ -4,13 +4,13 @@ import {
 } from "recharts";
 import type { IsuResult } from "@/lib/isu";
 import { skaterName } from "@/lib/isu";
-import { isDone, type buildAllround, type Row, type Stage, type ToRide } from "@/lib/allround";
+import { isDone, type buildAllround, type Row, type Stage } from "@/lib/allround";
+import { useSlots } from "@/lib/hooks";
 import { cn, parseTime } from "@/lib/format";
 import { Card, CardTitle, Tabs } from "./ui";
 import { short, signed, surname } from "./ChampionshipView";
 
 type Model = ReturnType<typeof buildAllround>;
-const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
 const axis = { stroke: "var(--text-2)", fontSize: 12, tickLine: false, axisLine: false } as const;
 const mix = (color: string, share: number) => `color-mix(in oklab, ${color} ${Math.round(Math.max(0, Math.min(1, share)) * 60)}%, var(--surface))`;
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
@@ -18,39 +18,6 @@ const avg = (a: number[]) => (a.length ? sum(a) / a.length : null);
 
 function Tip({ children }: { children: React.ReactNode }) {
   return <div className="tabular rounded-lg border border-line bg-surface px-3 py-2 text-sm shadow-lg">{children}</div>;
-}
-
-/** Rit op het ijs: verschil met de klassementsleider per doorkomst. Onder nul = virtueel eerste. */
-export function PairChart({ riding, lapCount, lead }: { riding: ToRide[]; lapCount: number; lead: string }) {
-  const list = riding.filter((r) => r.virtualLaps.length > 0).slice(0, 2);
-  if (!list.length || list.every((r) => r.virtualLaps.length < 2)) return null;
-  const data = Array.from({ length: lapCount }, (_, i) => {
-    const row: Record<string, number | null> = { lap: i + 1 };
-    for (const r of list) row[`r${r.nr}`] = r.virtualLaps.find((l) => l.lap === i + 1)?.d ?? null;
-    return row;
-  });
-  return (
-    <div className="mt-3">
-      <Legend items={list.map((r, i) => ({ name: surname(r.name), color: SERIES[i] }))} />
-      <div className="h-44">
-        <ResponsiveContainer>
-          <LineChart data={data} margin={{ left: 0, right: 16, top: 8 }}>
-            <CartesianGrid stroke="var(--grid)" vertical={false} />
-            <XAxis dataKey="lap" {...axis} />
-            <YAxis {...axis} reversed width={44} domain={[(v: number) => Math.min(0, v), (v: number) => Math.max(0, v)]} tickFormatter={(v) => `${v > 0 ? "+" : ""}${(+v).toFixed(1)}`} />
-            <ReferenceLine y={0} stroke="var(--text-2)" strokeDasharray="4 4" />
-            <Tooltip content={({ active, payload, label }) => active && payload?.length ? (
-              <Tip><b>Doorkomst {label}</b>{payload.map((p) => {
-                const r = list.find((x) => `r${x.nr}` === p.dataKey);
-                return r && p.value != null ? <div key={r.nr}>{surname(r.name)}: {signed(Number(p.value))} s</div> : null;
-              })}</Tip>) : null} />
-            {list.map((r, i) => <Line key={r.nr} dataKey={`r${r.nr}`} stroke={SERIES[i]} strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />)}
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-      <p className="text-xs text-ink-2">Stippellijn = {lead}, de klassementsleider. Boven de lijn is virtueel eerste, met de eerdere afstanden meegerekend.</p>
-    </div>
-  );
 }
 
 /** Analyse van een allround- of sprinttoernooi. */
@@ -62,26 +29,28 @@ export function ChampionshipAnalysis({ m, stages, pbs, follow }: {
   const order = useMemo(() => [...m.rows].filter((r) => r.points.some((p) => p != null))
     .sort((a, b) => Math.min(b.done, full) - Math.min(a.done, full) || totalAt(a, Math.min(a.done, full)) - totalAt(b, Math.min(b.done, full)) || a.total - b.total), [m.rows, full]);
 
-  // Vier vaste kleurplekken: weghalen van een rijder kleurt de andere niet om
-  const [slots, setSlots] = useState<(number | null)[] | null>(null);
-  const auto = [...new Set([...follow.filter((n) => order.some((r) => r.nr === n)), ...order.map((r) => r.nr)])].slice(0, 4);
-  const sel: (number | null)[] = slots ?? [0, 1, 2, 3].map((i) => auto[i] ?? null);
-  const colorOf = (nr: number) => { const i = sel.indexOf(nr); return i < 0 ? null : SERIES[i]; };
-  const toggle = (nr: number) => {
-    const s = [...sel], i = s.indexOf(nr);
-    if (i >= 0) s[i] = null;
-    else { const free = s.indexOf(null); s[free >= 0 ? free : 3] = nr; }
-    setSlots(s);
-  };
+  const [manual, setManual] = useState<number[] | null>(null);
+  const auto = [...new Set([...follow.filter((n) => order.some((r) => r.nr === n)), ...order.map((r) => r.nr)])].slice(0, Math.max(4, follow.length));
+  const sel = (manual ?? auto).filter((n) => order.some((r) => r.nr === n));
+  const slots = useSlots(sel, 8);
+  const colorOf = (nr: number) => slots.get(nr)?.color ?? null;
+  // Vanaf de negende rijder komen kleuren terug, dan met een streepjeslijn
+  const dashOf = (nr: number) => (slots.get(nr)?.ring ? "6 3" : undefined);
+  const toggle = (nr: number) => setManual(sel.includes(nr) ? sel.filter((x) => x !== nr) : [...sel, nr]);
 
   if (!order.length) return <Card className="text-sm text-ink-2">De analyse vult zich zodra de eerste afstand gereden is.</Card>;
-  const picked = sel.flatMap((nr) => { const r = order.find((x) => x.nr === nr); return r ? [r] : []; });
-  const ctx = { stages, order, picked, colorOf, toggle };
+  const picked = order.filter((r) => sel.includes(r.nr));
+  const ctx = { stages, order, picked, colorOf, dashOf, toggle };
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Card className="p-3!">
-        <p className="mb-2 text-xs text-ink-2">Kies maximaal vier rijders; ze houden in alle grafieken dezelfde kleur. Een vijfde vervangt de laatste.</p>
+        <div className="mb-2 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="mr-1 text-ink-2">Tik rijders aan of uit:</span>
+          {([["Top 4", 4], ["Top 8", 8], ["Iedereen", order.length], ["Niemand", 0]] as const).map(([l, n]) => (
+            <button key={l} onClick={() => setManual(order.slice(0, n).map((r) => r.nr))} className={cn("h-8 rounded-lg border px-2.5", sel.length === Math.min(n, order.length) && order.slice(0, n).every((r) => sel.includes(r.nr)) ? "border-accent font-semibold" : "border-line text-ink-2 hover:text-ink")}>{l}</button>
+          ))}
+        </div>
         <div className="flex gap-1.5 overflow-x-auto pb-1">
           {order.map((r) => {
             const c = colorOf(r.nr);
@@ -105,7 +74,7 @@ export function ChampionshipAnalysis({ m, stages, pbs, follow }: {
   );
 }
 
-interface Ctx { stages: Stage[]; order: Row[]; picked: Row[]; colorOf: (nr: number) => string | null; toggle: (nr: number) => void }
+interface Ctx { stages: Stage[]; order: Row[]; picked: Row[]; colorOf: (nr: number) => string | null; dashOf: (nr: number) => string | undefined; toggle: (nr: number) => void }
 const totalAt = (r: Row, n: number) => r.points.slice(0, n).reduce<number>((s, p) => s + (p ?? 0), 0);
 const pbOf = (r: Row, s: Stage, pbs: Map<number, Map<number, number>>) => (r.skaterId != null ? pbs.get(s.nr)?.get(r.skaterId) ?? null : null);
 /** Rondetijden zonder de kortere openingsronde */
@@ -149,7 +118,7 @@ function Highlights({ stages, order, pbs, full }: { stages: Stage[]; order: Row[
 }
 
 /** Achterstand op de leider na elke voltooide afstand. */
-function Progress({ stages, order, picked, colorOf, full }: Ctx & { full: number }) {
+function Progress({ stages, order, picked, colorOf, dashOf, full }: Ctx & { full: number }) {
   if (full < 2) return (
     <Card><CardTitle>Verloop van het klassement</CardTitle><p className="text-sm text-ink-2">Zichtbaar zodra twee afstanden helemaal gereden zijn.</p></Card>
   );
@@ -174,18 +143,18 @@ function Progress({ stages, order, picked, colorOf, full }: Ctx & { full: number
             <Tooltip content={({ active, label, payload }) => active && payload?.length ? (
               <Tip><b>Na {label}</b>{picked.map((r) => { const v = payload[0].payload[`r${r.nr}`]; return v == null ? null : <div key={r.nr}>{surname(r.name)}: {v ? `+${v.toFixed(3)}` : "leider"}</div>; })}</Tip>) : null} />
             {rest.map((r) => <Line key={r.nr} dataKey={`r${r.nr}`} stroke="var(--border)" strokeWidth={1.5} connectNulls={false} dot={false} activeDot={false} isAnimationActive={false} />)}
-            {picked.map((r) => <Line key={r.nr} dataKey={`r${r.nr}`} stroke={colorOf(r.nr)!} strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />)}
+            {picked.map((r) => <Line key={r.nr} dataKey={`r${r.nr}`} stroke={colorOf(r.nr)!} strokeDasharray={dashOf(r.nr)} strokeWidth={2} dot={{ r: 4, strokeDasharray: "0" }} isAnimationActive={false} />)}
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <Legend items={picked.map((r) => ({ name: surname(r.name), color: colorOf(r.nr)! }))} />
+      <Legend items={picked.map((r) => ({ name: surname(r.name), color: colorOf(r.nr)!, dash: !!dashOf(r.nr) }))} />
       <p className="mt-1 text-xs text-ink-2">Achterstand op de leider in punten (seconden per 500 m). Hoe hoger, hoe beter. Grijs = overige rijders{full < stages.length ? "; alleen volledig gereden afstanden tellen mee" : ""}.</p>
     </Card>
   );
 }
 
 /** Snelheid tegenover inhoud: kortste afstand(en) tegen langste. */
-function Profile({ stages, order, picked, colorOf, toggle }: Ctx) {
+function Profile({ stages, order, picked, colorOf, dashOf, toggle }: Ctx) {
   const dist = stages.map((s) => s.comp?.distance.distance ?? 0);
   const min = Math.min(...dist);
   // Eén lange afstand: die de meeste rijders reden. De slotafstand is vaak alleen voor de top 8.
@@ -217,7 +186,7 @@ function Profile({ stages, order, picked, colorOf, toggle }: Ctx) {
               </ScatterChart>
             </ResponsiveContainer>
           </div>
-          <Legend items={picked.map((r) => ({ name: surname(r.name), color: colorOf(r.nr)! }))} />
+          <Legend items={picked.map((r) => ({ name: surname(r.name), color: colorOf(r.nr)!, dash: !!dashOf(r.nr) }))} />
           <p className="mt-1 text-xs text-ink-2">Tijd per 500 m op beide assen. Rechts = snel op de {min} m, boven = sterk op de {longName}. Rechtsboven zit de complete rijder. Tik op een punt om te kiezen.</p>
         </>
       )}
@@ -273,7 +242,7 @@ function Matrix({ stages, order, colorOf, toggle, pbs }: Ctx & { pbs: Map<number
 }
 
 /** Eén afstand uitgediept: verschil per doorkomst en rondetijden. */
-function Distance({ stages, order, picked, colorOf, toggle }: Ctx) {
+function Distance({ stages, order, picked, colorOf, dashOf, toggle }: Ctx) {
   const avail = stages.filter((s) => s.results.some(isDone) && (s.comp?.distance.lapCount ?? 0) >= 3);
   const [nr, setNr] = useState<number | null>(null);
   const s = avail.find((x) => x.nr === nr) ?? avail.at(-1);
@@ -312,11 +281,11 @@ function Distance({ stages, order, picked, colorOf, toggle }: Ctx) {
                   <ReferenceLine y={0} stroke="var(--text-2)" strokeDasharray="4 4" />
                   <Tooltip content={({ active, label, payload }) => active && payload?.length ? (
                     <Tip><b>Doorkomst {label}</b>{shown.map((r) => { const v = payload[0].payload[`r${r.nr}`]; return v == null ? null : <div key={r.nr}>{surname(r.name)}: {signed(v)} s</div>; })}</Tip>) : null} />
-                  {shown.map((r) => <Line key={r.nr} dataKey={`r${r.nr}`} stroke={colorOf(r.nr)!} strokeWidth={2} dot={lapCount > 14 ? false : { r: 3 }} isAnimationActive={false} />)}
+                  {shown.map((r) => <Line key={r.nr} dataKey={`r${r.nr}`} stroke={colorOf(r.nr)!} strokeDasharray={dashOf(r.nr)} strokeWidth={2} dot={lapCount > 14 ? false : { r: 3, strokeDasharray: "0" }} isAnimationActive={false} />)}
                 </LineChart>
               </ResponsiveContainer>
             </div>
-            <Legend items={shown.map((r) => ({ name: surname(r.name), color: colorOf(r.nr)! }))} />
+            <Legend items={shown.map((r) => ({ name: surname(r.name), color: colorOf(r.nr)!, dash: !!dashOf(r.nr) }))} />
             <p className="mt-1 text-xs text-ink-2">Stippellijn = {skaterName(ref)}, de snelste. Een lijn die stijgt, komt dichterbij; een lijn die daalt, verliest.</p>
           </>
         ) : <p className="text-sm text-ink-2">Geen van de gekozen rijders heeft deze afstand al gereden.</p>}
@@ -358,10 +327,10 @@ function NameCell({ r, color, onClick }: { r: Row; color: string | null; onClick
   );
 }
 
-function Legend({ items }: { items: { name: string; color: string }[] }) {
+function Legend({ items }: { items: { name: string; color: string; dash?: boolean }[] }) {
   return (
     <div className="flex flex-wrap gap-3 text-xs">
-      {items.map((i) => <span key={i.name + i.color} className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4" style={{ background: i.color }} />{i.name}</span>)}
+      {items.map((i) => <span key={i.name + i.color} className="inline-flex items-center gap-1.5"><span className={cn("w-4 border-t-2", i.dash && "border-dashed")} style={{ borderColor: i.color }} />{i.name}</span>)}
     </div>
   );
 }

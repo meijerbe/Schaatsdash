@@ -25,7 +25,15 @@ export interface ToRide extends Row {
   needLead: number | null; needPodium: number | null;
   /** onderweg: laatste doorkomst en virtueel verschil met de klassementsleider op dat punt */
   lap: number; passage: number | null; virtual: number | null;
-  /** hetzelfde verschil bij elke doorkomst tot nu toe */ virtualLaps: { lap: number; d: number }[];
+}
+/** Verloop van één rijder op de huidige afstand, als verschil (s) met de klassementsleider. Onder nul = virtueel eerste. */
+export interface Course {
+  nr: number; name: string; state: "gereden" | "ijs" | "wacht"; pair: number | null;
+  /** verschil vóór de start (uit de eerdere afstanden) */ start: number;
+  points: { lap: number; d: number }[];
+  /** nu: eindverschil, of het laatste verschil onderweg; bij wachtenden het verschil als ze hun PR rijden */ now: number | null;
+  /** onderweg: laatste tussentijd en laatste rondetijd */ passage: number | null; lastLap: number | null;
+  /** punten uit de eerdere afstanden */ prev: number; pb: number | null;
 }
 export interface Projection { row: Row; total: number; complete: boolean }
 
@@ -121,14 +129,37 @@ export function buildAllround(stages: Stage[], pbs: Map<number, Map<number, numb
         pb: row.skaterId != null ? pbs.get(cur.nr)?.get(row.skaterId) ?? null : null,
         needLead: row.done >= k ? need(lead) : null, needPodium: row.done >= k ? need(third) : null,
         lap: last?.number ?? 0, passage,
-        virtualLaps: row.done < k ? [] : (r?.laps ?? []).flatMap((l) => {
-          const a = parseTime(l.passageTime), b = parseTime(leadRes?.laps.find((x) => x.number === l.number)?.passageTime);
-          return a == null || b == null ? [] : [{ lap: l.number, d: +(a - b - (leadPrev - prev) * cur.factor).toFixed(2) }];
-        }),
         virtual: passage != null && ref != null && row.done >= k ? passage - ref - (leadPrev - prev) * cur.factor : null,
       };
     })
     .sort((a, b) => (a.pair ?? 999) - (b.pair ?? 999) || a.total - b.total);
+
+  // Verloop op deze afstand t.o.v. de leider; na afloop blijft de slotafstand staan
+  const refRow = lead ?? (finished ? ranking[0] ?? null : null);
+  const refRes = refRow && cur.results.find((r) => r.competitor.number === refRow.nr);
+  const goal3 = (finished ? ranking : target)[2] ?? null;
+  const courses: Course[] = !refRow || !refRes ? [] : cur.results.flatMap((r): Course[] => {
+    const row = rows.get(r.competitor.number)!;
+    if (isOut(r) || row.done < k) return [];
+    const prev = prevTotal(row, k);
+    const start = +((prev - prevTotal(refRow, k)) * cur.factor).toFixed(2);
+    const points = r.laps.flatMap((l) => {
+      const a = parseTime(l.passageTime), b = parseTime(refRes.laps.find((x) => x.number === l.number)?.passageTime);
+      return a == null || b == null ? [] : [{ lap: l.number, d: +(a - b + start).toFixed(2) }];
+    });
+    const pb = row.skaterId != null ? pbs.get(cur.nr)?.get(row.skaterId) ?? null : null;
+    const state = isDone(r) ? "gereden" : r.laps.length ? "ijs" : "wacht";
+    const end = +((row.total - refRow.total) * cur.factor).toFixed(2);
+    if (state === "gereden" && points.length) points[points.length - 1].d = end;
+    const last = r.laps.at(-1);
+    return [{
+      nr: row.nr, name: row.name, state, pair: r.startNumber ?? null, start, points, prev, pb,
+      now: state === "gereden" ? end : state === "ijs" ? points.at(-1)?.d ?? start : pb != null ? +((prev + pointsOf(pb, cur.factor) - refRow.total) * cur.factor).toFixed(2) : null,
+      passage: parseTime(last?.passageTime), lastLap: last && last.number > 1 ? parseTime(last.time) : null,
+    }];
+  });
+  /** eindverschil met de leider dat nog net plek 3 oplevert */
+  const podiumGap = refRow && goal3 ? +((goal3.total - refRow.total) * cur.factor).toFixed(2) : null;
 
   // Prognose: behaalde punten + PR op elke resterende afstand
   const projection: Projection[] = finished ? [] : all.filter((r) => !r.out && r.done >= Math.min(k, 1)).flatMap((row) => {
@@ -145,7 +176,7 @@ export function buildAllround(stages: Stage[], pbs: Map<number, Map<number, numb
   const ranked = new Set([...ranking, ...toRide].map((r) => r.nr));
   const rest = all.filter((r) => !ranked.has(r.nr)).sort((a, b) => b.done - a.done || a.total - b.total);
 
-  return { rows: all, rest, k, cur, finished, riddenNow, ranking, upTo, refStage: finished || riddenNow ? cur : next, lead, third, toRide, projection };
+  return { rows: all, rest, k, cur, finished, riddenNow, ranking, upTo, refStage: finished || riddenNow ? cur : next, lead, third, toRide, projection, courses, refRow, podiumGap };
 }
 
 function prevTotal(row: Row, k: number) {

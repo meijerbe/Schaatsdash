@@ -8,7 +8,7 @@ import { correctGaps, deriveGroups, deriveLapHistory, deriveTeams, type LapPoint
 import { raceKey, type RaceSnapshot } from "./schema";
 import { BREDA_DEMO } from "@/data/breda-demo";
 
-function useStored<T>(key: string, initial: T) {
+export function useStored<T>(key: string, initial: T) {
   const [v, setV] = useState<T>(() => {
     try {
       const raw = localStorage.getItem(key);
@@ -54,6 +54,28 @@ export function useScopedFollow(scope: string) {
     [scope, setRec],
   );
   return { follow, followList, toggle };
+}
+
+/**
+ * Vaste kleurplek per gekozen rijder: wie blijft staan houdt zijn kleur, een nieuwe krijgt de minst gebruikte.
+ * Boven `size` komen kleuren terug; `ring` geeft dan aan dat het de tweede (of latere) ronde is.
+ */
+export function useSlots(selected: number[], size: number) {
+  const ref = useRef(new Map<number, number>());
+  const key = selected.join(",");
+  return useMemo(() => {
+    const next = new Map<number, number>();
+    for (const nr of selected) { const s = ref.current.get(nr); if (s != null) next.set(nr, s); }
+    for (const nr of selected) {
+      if (next.has(nr)) continue;
+      const used = new Set(next.values());
+      let i = 0; while (used.has(i)) i++;
+      next.set(nr, i);
+    }
+    ref.current = next;
+    return new Map([...next].map(([nr, i]) => [nr, { color: `var(--series-${(i % size) + 1})`, ring: i >= size }]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, size]);
 }
 
 /** Houdt het scherm aan tijdens het kijken (Screen Wake Lock API). */

@@ -6,7 +6,7 @@ import { useScopedFollow } from "@/lib/hooks";
 import { cn, fmtTime } from "@/lib/format";
 import { Card, CardTitle, Pill, Tabs } from "./ui";
 
-const PairChart = lazy(() => import("./ChampionshipCharts").then((x) => ({ default: x.PairChart })));
+const LiveCharts = lazy(() => import("./LiveCharts").then((x) => ({ default: x.LiveCharts })));
 const ChampionshipAnalysis = lazy(() => import("./ChampionshipCharts").then((x) => ({ default: x.ChampionshipAnalysis })));
 
 export const signed = (s: number, d = 2) => `${s < 0 ? "−" : "+"}${fmtTime(Math.abs(s), d)}`;
@@ -138,12 +138,21 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
                     <span className="text-ink-2">t.o.v. {surname(m.lead.name)} op dit punt</span>
                   </p>
                 )}
-                {r.needLead != null && <p className="tabular text-sm text-ink-2">Nodig voor de leiding: {fmtTime(r.needLead, 2)}</p>}
+                {r.needLead != null && (
+                  <p className="tabular text-sm text-ink-2">
+                    Nodig voor de leiding: {fmtTime(r.needLead, 2)}
+                    {r.passage != null && lapCount > r.lap && <>, dus nog {lapCount - r.lap}× <b className="text-ink">{((r.needLead - r.passage) / (lapCount - r.lap)).toFixed(1)}</b></>}
+                  </p>
+                )}
               </div>
             ))}
           </div>
-          {m.lead && <Suspense fallback={null}><PairChart riding={riding} lapCount={lapCount} lead={surname(m.lead.name)} /></Suspense>}
         </Card>
+      )}
+      {(m.riddenNow || riding.length > 0) && (
+        <Suspense fallback={<Card className="h-96 text-sm text-ink-2">Grafiek laden…</Card>}>
+          <LiveCharts key={m.cur.nr} m={m} follow={followList} />
+        </Suspense>
       )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">

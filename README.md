@@ -140,5 +140,12 @@ De job `schaatsdash-cronlog-cleanup` ruimt wekelijks de cronlogs van de schaatsd
 
 ### Analyse-tab (`ChampionshipCharts.tsx`)
 
-Vier gekozen rijders met vaste kleur; verloop van het klassement (alleen volledig gereden afstanden), sprinter of stayer,
+Vrije keuze van rijders (vanaf de negende komen kleuren terug, met streepjeslijn); verloop van het klassement (alleen volledig gereden afstanden), sprinter of stayer,
 winst/verlies per afstand (t.o.v. snelste of eigen PR), verschil per doorkomst en rondetijden met verval.
+
+### Live-grafieken bij de stand (`LiveCharts.tsx`)
+
+- Verloop: verschil met de klassementsleider per doorkomst, inclusief achterstand of voorsprong vóór de start (`courses` in `allround.ts`).
+- Nodig-lijn (streepjes): van de laatste doorkomst (of de start) recht naar het doel, de leiding of plek 3. Benodigde ronde = resterende tijd / resterende ronden.
+- Iedereen op één as: gereden, op het ijs (tussenstand) en nog te rijden (als de rijder zijn PR rijdt).
+- Lagen en doel worden per browser bewaard (`sd-live-lagen`, `sd-live-doel`). "Automatisch" volgt de rit op het ijs, de top 3 en gevolgde rijders.
