@@ -3,8 +3,10 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { Star } from "lucide-react";
 import type { IsuCompetition, IsuResult } from "@/lib/isu";
 import { country, skaterName } from "@/lib/isu";
+import { isDone, isRiding } from "@/lib/allround";
 import { cn, fmtTime, parseTime } from "@/lib/format";
-import { Card, CardTitle } from "./ui";
+import { Card, CardTitle, Pill } from "./ui";
+import { laneLabel } from "./ChampionshipView";
 
 const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
 const axis = { stroke: "var(--text-2)", fontSize: 12, tickLine: false, axisLine: false } as const;
@@ -14,17 +16,17 @@ const tipStyle = { background: "var(--surface)", border: "1px solid var(--border
  * Individuele afstand (ritten van twee): uitslag, virtueel klassement per ronde en rondeschema.
  * "Virtueel klassement" = positie na elke ronde over álle ritten heen (veld rank per ronde uit de ISU-data).
  */
-export function IndividualView({ comp, results, follow, onToggleFollow }: {
-  comp: IsuCompetition; results: IsuResult[]; follow: Set<number>; onToggleFollow: (nr: number) => void;
+export function IndividualView({ comp, results, pbs, follow, onToggleFollow }: {
+  comp: IsuCompetition; results: IsuResult[]; pbs: Map<number, number> | null; follow: Set<number>; onToggleFollow: (nr: number) => void;
 }) {
   const ranked = useMemo(
-    () => [...results].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999)),
+    () => [...results].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999) || (a.startNumber ?? 999) - (b.startNumber ?? 999)),
     [results],
   );
   // Standaard de top-3; gevolgde rijders (max 4 lijnen) hebben voorrang
   const followed = ranked.filter((r) => follow.has(r.competitor.number));
   const [extra, setExtra] = useState<number[]>([]);
-  const shown = [...new Map([...followed, ...ranked.filter((r) => extra.includes(r.competitor.number)), ...ranked.slice(0, 3)].map((r) => [r.competitor.number, r])).values()].slice(0, 4);
+  const shown = [...new Map([...followed, ...ranked.filter((r) => extra.includes(r.competitor.number)), ...ranked.filter((r) => r.laps.length).slice(0, 3)].map((r) => [r.competitor.number, r])).values()].slice(0, 4);
 
   const laps = comp.distance.lapCount;
   const lapRows = Array.from({ length: laps }, (_, i) => {
@@ -39,9 +41,35 @@ export function IndividualView({ comp, results, follow, onToggleFollow }: {
   const winner = ranked[0];
   const maxRank = Math.max(1, ...lapRows.flatMap((r) => shown.map((x) => r[`rank${x.competitor.number}`] ?? 1)));
   const isLong = laps >= 4;
+  const riding = results.filter((r) => isRiding(r, laps)).sort((a, b) => (a.startLane ?? "").localeCompare(b.startLane ?? ""));
+  const best = ranked.find((r) => isDone(r)) ?? null;
+  const pbOf = (r: IsuResult) => (r.competitor.skater ? pbs?.get(r.competitor.skater.id) ?? null : null);
+  const isPb = (r: IsuResult) => { const t = parseTime(r.time), p = pbOf(r); return isDone(r) && t != null && p != null && Math.floor(t * 100 + 1e-6) < Math.floor(p * 100 + 1e-6); };
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      {riding.length > 0 && (
+        <Card className="border-good/50 lg:col-span-2">
+          <CardTitle right={<Pill tone="live">Rit {riding[0].startNumber}</Pill>}>Nu op het ijs</CardTitle>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {riding.map((r) => {
+              const l = r.laps.at(-1)!;
+              const p = parseTime(l.passageTime), b = parseTime(best?.laps.find((x) => x.number === l.number)?.passageTime);
+              const d = p != null && b != null ? p - b : null;
+              return (
+                <div key={r.id} className="rounded-xl bg-surface-2 p-3">
+                  <div className="flex items-baseline gap-2"><span className="truncate text-lg font-bold">{skaterName(r)}</span><span className="ml-auto text-xs text-ink-2">{laneLabel(r.startLane)}</span></div>
+                  <div className="tabular mt-1 flex flex-wrap items-baseline gap-x-3">
+                    <span className="text-2xl font-bold">{fmtTime(p, 2)}</span>
+                    <span className="text-sm text-ink-2">ronde {l.number}/{laps} · laatste {l.time}</span>
+                  </div>
+                  {d != null && best && <p className="tabular mt-1 text-sm"><b className={d <= 0 ? "text-good" : ""}>{d < 0 ? "−" : "+"}{Math.abs(d).toFixed(2)} s</b> <span className="text-ink-2">t.o.v. {skaterName(best)} op dit punt</span></p>}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
       <Card className="p-0 lg:row-span-2">
         <div className="p-4 pb-2"><CardTitle>Uitslag</CardTitle></div>
         <div className="overflow-x-auto">
@@ -68,7 +96,7 @@ export function IndividualView({ comp, results, follow, onToggleFollow }: {
                     </td>
                     <td className="text-ink-2">{country(r)}</td>
                     <td className="text-ink-2">{r.startNumber ?? ""}{r.startLane ? ` ${r.startLane === "I" ? "bin" : "buit"}` : ""}</td>
-                    <td className="text-right">{r.time ?? (r.status ? "DNF/DQ" : "–")}</td>
+                    <td className="text-right">{isPb(r) && <span className="mr-1 rounded bg-good/15 px-1 text-xs font-semibold text-good" title={`Oude PR ${fmtTime(pbOf(r), 2)}`}>PR</span>}{r.time ?? (r.status ? "DNF/DQ" : "–")}</td>
                     <td className="px-3 text-right text-ink-2">{r.timeBehind && r.timeBehind !== "0.000" ? `+${r.timeBehind}` : ""}</td>
                   </tr>
                 );

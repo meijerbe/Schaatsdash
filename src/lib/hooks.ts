@@ -40,6 +40,22 @@ export function useFollow() {
   return { follow: set, followList: list, toggle };
 }
 
+/** Als useFollow, maar per toernooi en categorie: startnummers betekenen elk toernooi iemand anders. */
+export function useScopedFollow(scope: string) {
+  const [rec, setRec] = useStored<Record<string, number[]>>("sd-follow-toernooi", {});
+  const list = rec[scope];
+  const followList = useMemo(() => list ?? [], [list]);
+  const follow = useMemo(() => new Set(followList), [followList]);
+  const toggle = useCallback(
+    (nr: number) => setRec((r) => {
+      const l = r[scope] ?? [];
+      return { ...r, [scope]: l.includes(nr) ? l.filter((x) => x !== nr) : [...l, nr] };
+    }),
+    [scope, setRec],
+  );
+  return { follow, followList, toggle };
+}
+
 /** Houdt het scherm aan tijdens het kijken (Screen Wake Lock API). */
 export function useWakeLock() {
   const [on, setOn] = useState(false);

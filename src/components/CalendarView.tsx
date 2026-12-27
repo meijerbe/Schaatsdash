@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays } from "lucide-react";
-import { listEvents, TAG_LABEL, type IsuEvent } from "@/lib/isu";
+import { listEvents, SRC, TAG_LABEL, type IsuEvent, type Src } from "@/lib/isu";
 import { fetchTracks } from "@/lib/livemarathon";
 import { cn } from "@/lib/format";
 import { Card, CardTitle, Pill } from "./ui";
 
 interface Item {
   key: string;
-  kind: "marathon" | "isu";
+  kind: "marathon" | Src;
   start: Date;
   end: Date;
   title: string;
@@ -34,27 +34,29 @@ const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); retur
 
 /**
  * Kalender: KNSB-marathons (livemarathon, per baan de ingeplande of laatste wedstrijd) en
- * ISU-evenementen (wereldbeker, EK, WK, junioren). Komend + afgelopen twee weken.
+ * ISU-evenementen (wereldbeker, EK, WK, junioren) en KNSB-langebaan (NK's). Komend + afgelopen twee weken.
  */
 export function CalendarView({ go }: { go: (hash: string) => void }) {
   const [isu, setIsu] = useState<IsuEvent[] | null>(null);
+  const [knsb, setKnsb] = useState<IsuEvent[] | null>(null);
   const [tracks, setTracks] = useState<Tracks | null>(null);
   const [err, setErr] = useState<string[]>([]);
 
   useEffect(() => {
-    listEvents().then(setIsu, (e: Error) => setErr((x) => [...x, `ISU: ${e.message}`]));
+    listEvents("isu").then(setIsu, (e: Error) => setErr((x) => [...x, `ISU: ${e.message}`]));
+    listEvents("knsb").then(setKnsb, (e: Error) => setErr((x) => [...x, `KNSB: ${e.message}`]));
     loadTracks().then(setTracks, (e: Error) => setErr((x) => [...x, `Marathon: ${e.message}`]));
   }, []);
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];
-    for (const e of isu ?? []) {
+    for (const [src, e] of [...(isu ?? []).map((e) => ["isu", e] as const), ...(knsb ?? []).map((e) => ["knsb", e] as const)]) {
       if (e.isCancelled) continue;
       out.push({
-        key: e.isuId, kind: "isu", start: new Date(e.start), end: new Date(new Date(e.end).getTime() + DAY - 1),
+        key: `${src}-${e.isuId}`, kind: src, start: new Date(e.start), end: new Date(new Date(e.end).getTime() + DAY - 1),
         title: e.name, where: `${e.track.city} (${e.track.country})`,
         tags: e.tags.filter((t) => TAG_LABEL[t] && t !== "senior").map((t) => TAG_LABEL[t]),
-        href: `/isu/${e.isuId}`,
+        href: `/${src}/${e.isuId}`,
       });
     }
     for (const t of tracks ?? []) {
@@ -66,7 +68,7 @@ export function CalendarView({ go }: { go: (hash: string) => void }) {
       });
     }
     return out.sort((a, b) => a.start.getTime() - b.start.getTime());
-  }, [isu, tracks]);
+  }, [isu, knsb, tracks]);
 
   const today = startOfToday().getTime();
   const now = Date.now();
@@ -79,7 +81,7 @@ export function CalendarView({ go }: { go: (hash: string) => void }) {
       {err.length > 0 && <Card className="text-sm text-bad lg:col-span-2">{err.join(" · ")}</Card>}
       <Card className="lg:row-span-2">
         <CardTitle right={<CalendarDays className="size-4 text-ink-2" />}>Komende wedstrijden</CardTitle>
-        {!isu && !tracks && <p className="text-sm text-ink-2">Laden…</p>}
+        {!isu && !knsb && !tracks && <p className="text-sm text-ink-2">Laden…</p>}
         {live.length > 0 && (
           <>
             <h3 className="mb-1 text-xs font-semibold uppercase text-good">Nu bezig</h3>
@@ -89,7 +91,7 @@ export function CalendarView({ go }: { go: (hash: string) => void }) {
         <List items={upcoming} go={go} />
         <p className="mt-3 text-xs text-ink-2">
           Marathons: per baan alleen de wedstrijd die livemarathon.schaatsen.nl al heeft klaargezet (vaak pas kort vooraf).
-          ISU: volledige seizoenskalender.
+          ISU en KNSB-langebaan: seizoenskalender van hun live-uitslagen.
         </p>
       </Card>
       <Card>
@@ -114,7 +116,7 @@ function List({ items, go, live }: { items: Item[]; go: (h: string) => void; liv
               <span className="block truncate font-medium">{i.title}</span>
               <span className="block truncate text-xs text-ink-2">{i.where}{i.tags.length ? ` · ${i.tags.join(" · ")}` : ""}</span>
             </span>
-            {live ? <Pill tone="live">Live</Pill> : <Pill>{i.kind === "isu" ? "ISU" : "Marathon"}</Pill>}
+            {live ? <Pill tone="live">Live</Pill> : <Pill>{i.kind === "marathon" ? "Marathon" : SRC[i.kind].label}</Pill>}
           </button>
         </li>
       ))}

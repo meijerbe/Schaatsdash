@@ -11,15 +11,16 @@ import { TeamsView } from "@/components/TeamsView";
 import { ImportDialog } from "@/components/ImportDialog";
 import { CalendarView } from "@/components/CalendarView";
 import { IsuCompetitionView, IsuEventView } from "@/components/IsuView";
-import { SeasonView } from "@/components/SeasonView";
+import type { Src } from "@/lib/isu";
 
+const SeasonView = lazy(() => import("@/components/SeasonView").then((m) => ({ default: m.SeasonView })));
 const AnalyseView = lazy(() => import("@/components/AnalyseView").then((m) => ({ default: m.AnalyseView })));
 
 type View = "live" | "analyse" | "stand" | "ploegen";
 
 /**
  * Routes in de URL-hash, zodat elke wedstrijd een eigen link heeft:
- *   #/kalender · #/seizoen · #/Breda (marathonbaan) · #/isu/2027_USA_0001 · #/isu/2027_USA_0001/26
+ *   #/kalender · #/seizoen · #/Breda (marathonbaan) · #/isu/2027_NED_0002 (EK) · #/knsb/2027_NED_0003 (NK allround) · #/isu/2027_USA_0001/26
  */
 function useRoute(): [string, (h: string) => void] {
   const read = () => location.hash.replace(/^#/, "") || "/kalender";
@@ -34,7 +35,7 @@ function useRoute(): [string, (h: string) => void] {
 
 export default function App() {
   const [path, go] = useRoute();
-  const isu = path.match(/^\/isu\/([^/]+)(?:\/(\d+))?/);
+  const isu = path.match(/^\/(isu|knsb)\/([^/]+)(?:\/(\d+))?/);
   if (path === "/kalender" || path === "/seizoen" || isu) return <Shell go={go} path={path} isu={isu} />;
   return <MarathonPage track={decodeURIComponent(path.replace(/^\//, "")) || "Breda"} go={go} />;
 }
@@ -42,7 +43,6 @@ export default function App() {
 /** Algemene schil voor kalender en ISU-pagina's. */
 function Shell({ go, path, isu }: { go: (h: string) => void; path: string; isu: RegExpMatchArray | null }) {
   const { theme, toggle: toggleTheme } = useTheme();
-  const { follow, followList, toggle: toggleFollow } = useFollow();
   const wake = useWakeLock();
   return (
     <div className="mx-auto max-w-[1400px] px-3 pb-10 pt-3 sm:px-5">
@@ -57,9 +57,9 @@ function Shell({ go, path, isu }: { go: (h: string) => void; path: string; isu: 
         <Button onClick={toggleTheme} aria-label="Licht/donker">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</Button>
       </header>
       {path === "/kalender" ? <CalendarView go={go} />
-        : path === "/seizoen" ? <SeasonView go={go} />
-        : isu?.[2] ? <IsuCompetitionView eventId={isu[1]} nr={Number(isu[2])} go={go} follow={follow} followList={followList} onToggleFollow={toggleFollow} />
-        : isu ? <IsuEventView eventId={isu[1]} go={go} /> : null}
+        : path === "/seizoen" ? <Suspense fallback={<Card>Laden…</Card>}><SeasonView go={go} /></Suspense>
+        : isu?.[3] ? <IsuCompetitionView src={isu[1] as Src} eventId={isu[2]} nr={Number(isu[3])} go={go} />
+        : isu ? <IsuEventView key={path} src={isu[1] as Src} eventId={isu[2]} go={go} /> : null}
     </div>
   );
 }

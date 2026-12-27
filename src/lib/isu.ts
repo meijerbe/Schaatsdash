@@ -3,12 +3,23 @@ import type { RaceSnapshot, Standing } from "./schema";
 import type { Passage } from "./db";
 
 /**
- * ISU-resultaten (wereldbeker, EK, WK) via de openbare API van live.isuresults.eu.
- * Vastgesteld 20-12-2026:
+ * ISU-resultaten (wereldbeker, EK, WK) via api.isuresults.eu en KNSB-langebaan (NK's, kwalificatie)
+ * via live-api.schaatsen.nl. Beide draaien op hetzelfde platform (SCG) met hetzelfde datamodel.
+ * Event-id's overlappen tussen de bronnen (2027_NED_0002 = EK bij de ISU, NK Sprint bij de KNSB),
+ * dus de bron hoort altijd bij het id. Vastgesteld 27-12-2026:
  *   /events/                                  kalender (nieuwste eerst, gepagineerd)
  *   /events/{isuId}/competitions/             programma per evenement, met isLive per onderdeel
  *   /events/{isuId}/competitions/{n}/results/ uitslag met per ronde passageTime + rank
+ *   /events/{isuId}/competitions/{n}/personal-bests/   PR's van de deelnemers (vóór de wedstrijd)
+ *   /events/{isuId}/championships/            klassementen (allround/sprint) met hun afstanden
+ * Tijdens een rit: time/status zijn null en laps groeit per doorkomst.
  */
+
+export type Src = "isu" | "knsb";
+export const SRC: Record<Src, { label: string; base: string; credit: string }> = {
+  isu: { label: "ISU", base: "https://api.isuresults.eu", credit: "ISU-resultaten (api.isuresults.eu)" },
+  knsb: { label: "KNSB", base: "https://live-api.schaatsen.nl", credit: "KNSB live uitslagen (liveresults.schaatsen.nl)" },
+};
 
 export interface IsuTrack { name: string; city: string; country: string; timeZone: string; isOutdoor: boolean }
 export interface IsuEvent {
@@ -24,31 +35,42 @@ export interface IsuLap { number: number; time: string; passageTime: string; ran
 export interface IsuResult {
   id: number; type: "ms" | "ind" | string;
   competitor: { number: number; skater?: { id: number; firstName: string; lastName: string; country: string }; team?: { name: string; country: string } };
-  rank: number | null; status: number; time: string | null; timeBehind: string | null;
+  rank: number | null; status: number | null; time: string | null; timeBehind: string | null;
   sprintPoints?: number | null; startNumber?: number; startLane?: string; laps: IsuLap[];
 }
 
+export interface IsuChampionship {
+  id: number; name: string; identifier: string; order: number; type: "allround" | "sprint" | string; category: "M" | "F" | string;
+  stages: { number: number; name: string; competition: string }[];
+}
+
 /** Via eigen proxy (Vercel); valt lokaal terug op rechtstreeks ophalen. */
-export async function isuGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+export async function isuGet<T>(src: Src, path: string, signal?: AbortSignal): Promise<T> {
   const tryFetch = async (url: string) => {
     const r = await fetch(url, { signal, cache: "no-store" });
     if (!r.ok || !(r.headers.get("content-type") ?? "").includes("json")) throw new Error(`HTTP ${r.status}`);
     return (await r.json()) as T;
   };
   try {
-    return await tryFetch(`/api/isu?path=${encodeURIComponent(path)}`);
+    return await tryFetch(`/api/isu?src=${src}&path=${encodeURIComponent(path)}`);
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
-    return tryFetch(`https://api.isuresults.eu${path}`);
+    return tryFetch(SRC[src].base + path);
   }
 }
 
-export const listEvents = (signal?: AbortSignal) =>
-  isuGet<{ results: IsuEvent[] }>("/events/", signal).then((r) => r.results);
-export const listCompetitions = (eventId: string, signal?: AbortSignal) =>
-  isuGet<IsuCompetition[]>(`/events/${eventId}/competitions/`, signal);
-export const getResults = (eventId: string, nr: number, signal?: AbortSignal) =>
-  isuGet<IsuResult[]>(`/events/${eventId}/competitions/${nr}/results/`, signal);
+export const listEvents = (src: Src, signal?: AbortSignal) =>
+  isuGet<{ results: IsuEvent[] }>(src, "/events/", signal).then((r) => r.results);
+export const listCompetitions = (src: Src, eventId: string, signal?: AbortSignal) =>
+  isuGet<IsuCompetition[]>(src, `/events/${eventId}/competitions/`, signal);
+export const listChampionships = (src: Src, eventId: string, signal?: AbortSignal) =>
+  isuGet<IsuChampionship[]>(src, `/events/${eventId}/championships/`, signal);
+export const getResults = (src: Src, eventId: string, nr: number, signal?: AbortSignal) =>
+  isuGet<IsuResult[]>(src, `/events/${eventId}/competitions/${nr}/results/`, signal);
+/** PR's per skater-id, in seconden */
+export const getPersonalBests = (src: Src, eventId: string, nr: number, signal?: AbortSignal) =>
+  isuGet<{ skaterId: number; time: string | null }[]>(src, `/events/${eventId}/competitions/${nr}/personal-bests/`, signal)
+    .then((l) => new Map(l.flatMap((x) => { const t = parseTime(x.time); return t == null ? [] : [[x.skaterId, t] as const]; })));
 
 export const skaterName = (r: IsuResult) =>
   r.competitor.skater ? `${r.competitor.skater.firstName} ${r.competitor.skater.lastName}` : r.competitor.team?.name ?? `#${r.competitor.number}`;
@@ -128,5 +150,5 @@ export const shortDate = (d: string) => new Date(d).toLocaleDateString("nl-NL", 
 
 export const TAG_LABEL: Record<string, string> = {
   "world-cup": "Wereldbeker", world: "WK", european: "EK", olympic: "Olympische Spelen",
-  "four-continents": "4CK", junior: "Junioren", senior: "Senioren",
+  "four-continents": "4CK", national: "NK / nationaal", "all-round": "Allround", sprint: "Sprint", single: "Afstanden", junior: "Junioren", senior: "Senioren",
 };

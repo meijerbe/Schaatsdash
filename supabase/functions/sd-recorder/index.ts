@@ -61,6 +61,7 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
     const cols: Cols = new Map();
     const dirty = new Set<string>();
     const active = new Set<string>();
+    const fresh = new Set<string>(); // race_keys waarvan de stand aantoonbaar niet meer van de vorige race is
     const stats = { tracks: [] as string[], passages: 0, flushes: 0, errors: [] as string[] };
     let subId = 0;
     let decided = false;
@@ -143,6 +144,19 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
       const startsAt = date(info?.datumTijd);
       if (!startsAt || !docs.length) return;
       const raceKey = `${track}|${startsAt}`;
+
+      // De baan krijgt eerst de naam van de volgende wedstrijd en pas later een lege stand. Zolang er nog
+      // rijders in staan met exact dezelfde ronden en tijd als in de vorige race, is dit de oude stand.
+      if (!fresh.has(raceKey)) {
+        const [prev] = await sql`
+          select data -> 'stand' as stand from schaatsdash.standings
+          where race_key like ${track + "|%"} and race_key <> ${raceKey}
+          order by captured_at desc limit 1`;
+        const sig = (d: Doc) => `${d.Relatienummer}|${d.AantalRonden}|${d.TijdSort}`;
+        const old = new Set(((prev?.stand ?? []) as Doc[]).filter((d) => (n(d.AantalRonden) ?? 0) > 0).map(sig));
+        if (docs.some((d) => old.has(sig(d)))) return;
+        fresh.add(raceKey);
+      }
 
       await sql`
         insert into schaatsdash.races ${sql({

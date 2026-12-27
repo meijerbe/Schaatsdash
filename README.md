@@ -107,3 +107,25 @@ filterbaar op categorie. Berekend in de database door `schaatsdash.season_stats(
 - Kopwerk alleen uit wedstrijden met ≥ 80 % van de ronden als passage opgenomen.
 - Livemarathon bewaart per baan alleen de laatste wedstrijd. Eenmalig vastleggen van alle banen:
   `sd-recorder?track=*` (met recorder-token).
+
+## Toernooien: allround, sprint en NK's (`#/isu/<event>`, `#/knsb/<event>`)
+
+De ISU (`api.isuresults.eu`) en de KNSB (`live-api.schaatsen.nl`, achter liveresults.schaatsen.nl) draaien op hetzelfde
+platform met hetzelfde datamodel. Beide lopen via `api/isu.ts` (`src=isu|knsb`). Event-id's overlappen tussen de bronnen,
+dus de bron staat altijd in de route. De API's zijn publiek leesbaar, maar er is geen gebruiksbelofte: houd het pollen
+beperkt (alleen de lopende afstand elke 3 s, met cache op de proxy).
+
+`src/lib/allround.ts` berekent het klassement zelf uit de afstandsuitslagen:
+
+- Punten = tijd (honderdsten) per 500 m, afgekapt op drie decimalen.
+- Tijdens een afstand staat alleen wie gereden heeft in het klassement. Het officiële klassement zet die rijders
+  vóór iedereen die nog moet, wat halverwege een misleidend beeld geeft.
+- "Nodig voor 1e" = (totaal leider - eigen punten tot nu toe) x afstand/500.
+- Rit op het ijs: verschil met de klassementsleider op dezelfde doorkomst, gecorrigeerd voor de punten vooraf.
+- Prognose = gereden punten + PR op de resterende afstanden.
+
+## Wissel van wedstrijd op dezelfde baan (opname)
+
+Livemarathon hernoemt een baan voordat de oude stand is gewist. De recorder schrijft pas weg als geen enkele rijder nog
+dezelfde ronden en tijd heeft als in de vorige race. Eerdere vervuilde rijen worden niet verwijderd, maar weggefilterd door
+de views `schaatsdash.valid_standings` en `schaatsdash.valid_passages`.
