@@ -21,7 +21,7 @@ export const SRC: Record<Src, { label: string; base: string; credit: string }> =
   knsb: { label: "KNSB", base: "https://live-api.schaatsen.nl", credit: "KNSB live uitslagen (liveresults.schaatsen.nl)" },
 };
 
-export interface IsuTrack { name: string; city: string; country: string; timeZone: string; isOutdoor: boolean }
+export interface IsuTrack { name: string; city: string; country: string; timeZone: string; isOutdoor: boolean; altitude?: number | null }
 export interface IsuEvent {
   isuId: string; name: string; start: string; end: string; season: number;
   tags: string[]; track: IsuTrack; isCancelled: boolean; logo: string | null;

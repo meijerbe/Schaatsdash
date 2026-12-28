@@ -157,3 +157,8 @@ baan en datum, en daarin de rijder op achternaam en eindtijd. Is de race er niet
 van de 7 rijders met de dichtstbijzijnde eindtijd. Getoetst op de 5000 m mannen van het NK 2027 (20 ritten, telkens de eigen rit
 weggelaten): gemiddeld 1,4 s ernaast per doorkomst, tegen 2,2 s bij één gemiddeld tempo en 2,4 s bij opening + vlakke ronden.
 "Koers op" = PR x (huidige doorkomst / schema op dat punt).
+
+**Hoogte.** `usePaces` kan het PR omrekenen naar de hoogte van de huidige baan: factor 1 + 2,1 % x (hoogte PR - hoogte hier) / 1000 m,
+het gemiddelde voor senioren uit "Race factors affecting performance times in elite long-track speed skating" (VU). Het blijft een
+gemiddelde; het echte PR staat er altijd bij. **Raceopbouw** (`LapProfile.tsx`) zet rondetijden van vandaag naast de PR-race en naast
+vergelijkbare rijders (de 7 dichtstbijzijnde PR/eindtijden, geschaald naar dezelfde eindtijd).

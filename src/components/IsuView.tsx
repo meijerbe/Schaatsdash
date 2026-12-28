@@ -10,6 +10,7 @@ import { Button, Card, Pill, Tabs } from "./ui";
 import { LiveView } from "./LiveView";
 import { StandView } from "./StandView";
 import { ChampionshipView } from "./ChampionshipView";
+import { RinkAltitude } from "@/lib/prpace";
 
 const AnalyseView = lazy(() => import("./AnalyseView").then((m) => ({ default: m.AnalyseView })));
 
@@ -83,7 +84,11 @@ export function IsuEventView({ src, eventId, go }: { src: Src; eventId: string; 
           <Tabs value={active} onChange={setTab} items={[...chs.map((c) => ({ value: c.identifier, label: champLabel(c.type, c.category) })), { value: "programma", label: "Programma" }]} />
         </div>
       )}
-      {ch && comps.data && <ChampionshipView key={ch.identifier} src={src} eventId={eventId} ch={ch} comps={comps.data} go={go} />}
+      {ch && comps.data && (
+        <RinkAltitude.Provider value={ev?.track.altitude ?? null}>
+          <ChampionshipView key={ch.identifier} src={src} eventId={eventId} ch={ch} comps={comps.data} go={go} />
+        </RinkAltitude.Provider>
+      )}
       {!ch && byDay.map(([day, list]) => (
         <Card key={day}>
           <h2 className="mb-2 text-sm font-semibold capitalize text-ink-2">{day}</h2>

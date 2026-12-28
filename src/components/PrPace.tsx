@@ -2,13 +2,15 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import type { Pace } from "@/lib/prpace";
 import { cn, fmtTime } from "@/lib/format";
 import { signed } from "./ChampionshipView";
+import { LapProfile } from "./LapProfile";
+import { Tabs } from "./ui";
 
 const axis = { stroke: "var(--text-2)", fontSize: 12, tickLine: false, axisLine: false } as const;
 export interface PaceRider { nr: number; name: string; color: string; ring: boolean; riding: boolean }
 
 /** Verschil met het eigen PR-schema per doorkomst. Boven de lijn = sneller dan toen. */
-export function PrPace({ riders, paces, lapCount, loading, failed, focus = null }: {
-  riders: PaceRider[]; paces: Map<number, Pace>; lapCount: number; loading: boolean; failed: boolean; focus?: number | null;
+export function PrPace({ riders, paces, lapCount, loading, failed, adj, setAdj, focus = null }: {
+  riders: PaceRider[]; paces: Map<number, Pace>; lapCount: number; loading: boolean; failed: boolean; adj: boolean; setAdj: (v: boolean) => void; focus?: number | null;
 }) {
   if (loading) return <p className="text-sm text-ink-2">PR-races opzoeken…</p>;
   const list = riders.flatMap((r) => { const p = paces.get(r.nr); return p?.diff.length ? [{ ...r, p }] : []; });
@@ -18,10 +20,14 @@ export function PrPace({ riders, paces, lapCount, loading, failed, focus = null 
     for (const { nr, p } of list) row[`p${nr}`] = lap === 0 ? 0 : p.diff.find((x) => x.lap === lap)?.d ?? null;
     return row;
   });
+  const sorted = [...list].sort((a, b) => Number(b.riding) - Number(a.riding) || a.p.diff.at(-1)!.d - b.p.diff.at(-1)!.d);
   const dim = (nr: number) => (focus != null && focus !== nr ? 0.15 : 1);
   const missing = riders.filter((r) => !paces.get(r.nr)).map((r) => r.name);
   return (
     <div>
+      {list.some((r) => r.p.factor != null && Math.abs(r.p.factor - 1) > 0.001) && (
+        <div className="mb-2"><Tabs value={adj ? "adj" : "real"} onChange={(v) => setAdj(v === "adj")} items={[{ value: "real", label: "Echt PR" }, { value: "adj", label: "Omgerekend naar deze baan" }]} /></div>
+      )}
       <div className="h-64">
         <ResponsiveContainer>
           <LineChart data={data} margin={{ left: 0, right: 12, top: 8 }}>
@@ -43,7 +49,7 @@ export function PrPace({ riders, paces, lapCount, loading, failed, focus = null 
         </ResponsiveContainer>
       </div>
       <ul className="mt-2 grid gap-1.5 lg:grid-cols-2">
-        {[...list].sort((a, b) => Number(b.riding) - Number(a.riding) || a.p.diff.at(-1)!.d - b.p.diff.at(-1)!.d).map(({ p, ...r }) => {
+        {sorted.map(({ p, ...r }) => {
           const d = p.diff.at(-1)!.d;
           return (
             <li key={r.nr} className="tabular flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2 text-sm">
@@ -53,14 +59,20 @@ export function PrPace({ riders, paces, lapCount, loading, failed, focus = null 
                 <span className="block text-xs text-ink-2">
                   PR {fmtTime(p.pb, 2)}{p.race && ` · ${p.race.city} ${new Date(p.race.date).getFullYear()}${(p.race.altitude ?? 0) >= 1000 ? " (hoogland)" : ""}`}{!p.real && " · geschat schema"}
                 </span>
+                {p.factor != null && p.dAdj != null && Math.abs(p.factor - 1) > 0.001 && (
+                  <span className="block text-xs text-ink-2">
+                    Op deze baan ≈ {fmtTime(p.pb * p.factor, 1)}: <b className={p.dAdj < 0 ? "text-good" : "text-ink"}>{signed(p.dAdj, 1)}</b>
+                    {adj && p.dReal != null && `, tegen het echte PR ${signed(p.dReal)}`}
+                  </span>
+                )}
                 {p.needLap != null && (
                   <span className="block text-xs text-ink-2">
-                    Voor PR nog {p.left}× <b className="text-ink">{p.needLap.toFixed(1)}</b>{p.lastLap != null && `, laatste ronde ${p.lastLap.toFixed(1)} (${p.real ? "toen" : "schema"} nog ${p.planLap!.toFixed(1)})`}
+                    {adj && p.factor != null ? "Voor die tijd" : "Voor PR"} nog {p.left}× <b className="text-ink">{p.needLap.toFixed(1)}</b>{p.lastLap != null && `, laatste ronde ${p.lastLap.toFixed(1)} (${p.real ? "toen" : "schema"} nog ${p.planLap!.toFixed(1)})`}
                   </span>
                 )}
               </span>
               <span className="shrink-0 text-right">
-                <span className={cn("block font-semibold", d < 0 && "text-good")}>{signed(d)}{p.done && d < 0 && " PR"}</span>
+                <span className={cn("block font-semibold", d < 0 && "text-good")}>{signed(d)}{p.done && (p.dReal ?? 0) < 0 && " PR"}</span>
                 {p.expected != null && <span className="block text-xs text-ink-2">koers {fmtTime(p.expected, 1)}</span>}
               </span>
             </li>
@@ -69,9 +81,10 @@ export function PrPace({ riders, paces, lapCount, loading, failed, focus = null 
       </ul>
       <p className="mt-2 text-xs text-ink-2">
         Boven de lijn = sneller dan het eigen PR-schema op dat punt. Het schema bestaat uit de echte doorkomsten van de PR-race. "Geschat schema": die ronden zijn niet te vinden, dan is het PR verdeeld zoals vergelijkbare rijders hun race opbouwen.
-        {" "}Koers = eindtijd als de rit zo doorloopt.{failed && " Opzoeken van PR-races is mislukt, dus alle schema's zijn nu geschat."}
+        {" "}Omgerekend = schatting met het gemiddelde hoogte-effect van 2,1% per 1000 m; per rijder en per dag kan dat afwijken. Koers = eindtijd als de rit zo doorloopt.{failed && " Opzoeken van PR-races is mislukt, dus alle schema's zijn nu geschat."}
         {missing.length > 0 && ` Zonder schema: ${missing.join(", ")}.`}
       </p>
+      <LapProfile riders={sorted} lapCount={lapCount} adj={adj} />
     </div>
   );
 }
