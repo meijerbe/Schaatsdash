@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { RaceModel } from "@/lib/hooks";
 import { leadByTeam, leadStats } from "@/lib/derive";
 import { cn } from "@/lib/format";
-import { Card, CardTitle, Tabs } from "./ui";
+import { Card, CardTitle, Tabs, Note } from "./ui";
 
 /**
  * Kopwerk per rijder en per ploeg/land: hoe vaak iemand als eerste van zijn groep over de streep kwam.
@@ -64,9 +64,9 @@ export function KopwerkCard({ m, follow, teamLabel = "Ploeg" }: { m: RaceModel; 
         <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-s1/40" />kop van een achterliggende groep</span>
         <span>· % van {laps} ronden</span>
       </div>
-      <p className="mt-2 text-xs text-ink-2">
+      <Note>
         Benadering: telt wie per ronde als eerste van zijn groep over de finishlijn kwam (groep = gat &lt; 1 s), niet wie de hele ronde op kop reed.
-      </p>
+      </Note>
     </Card>
   );
 }

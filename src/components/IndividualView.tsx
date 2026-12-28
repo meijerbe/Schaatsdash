@@ -47,11 +47,11 @@ export function IndividualView({ comp, results, pbs, follow, onToggleFollow }: {
   const isPb = (r: IsuResult) => { const t = parseTime(r.time), p = pbOf(r); return isDone(r) && t != null && p != null && Math.floor(t * 100 + 1e-6) < Math.floor(p * 100 + 1e-6); };
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 items-start @min-[760px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
       {riding.length > 0 && (
-        <Card className="border-good/50 lg:col-span-2">
+        <Card className="border-good/50 @min-[760px]:col-span-2">
           <CardTitle right={<Pill tone="live">Rit {riding[0].startNumber}</Pill>}>Nu op het ijs</CardTitle>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 @lg:grid-cols-2">
             {riding.map((r) => {
               const l = r.laps.at(-1)!;
               const p = parseTime(l.passageTime), b = parseTime(best?.laps.find((x) => x.number === l.number)?.passageTime);
@@ -70,11 +70,11 @@ export function IndividualView({ comp, results, pbs, follow, onToggleFollow }: {
           </div>
         </Card>
       )}
-      <Card className="p-0! lg:row-span-2">
+      <Card className="p-0! @min-[760px]:row-span-2">
         <div className="p-4 pb-2"><CardTitle>Uitslag</CardTitle></div>
         <div className="overflow-x-auto">
           <table className="tabular w-full text-sm">
-            <thead className="text-left text-xs uppercase text-ink-2">
+            <thead className="text-left text-xs text-ink-2">
               <tr><th className="px-3 py-2" /><th className="px-2">Pl</th><th>Naam</th><th>Land</th><th>Rit</th><th className="text-right">Tijd</th><th className="px-3 text-right">Achter</th></tr>
             </thead>
             <tbody>

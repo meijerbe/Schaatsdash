@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { CalendarDays, ClipboardPaste, Trophy, ExternalLink, Maximize, Moon, MonitorSmartphone, Sun, Trash2 } from "lucide-react";
-import { useFollow, useRace, useTheme, useWakeLock, type Mode } from "@/lib/hooks";
+import { ClipboardPaste, Ellipsis, ExternalLink, Trash2 } from "lucide-react";
+import { useFollow, useRace, type Mode } from "@/lib/hooks";
 import { TRACKS, sourceUrl } from "@/lib/source";
 import { clearRace } from "@/lib/db";
 import { raceKey } from "@/lib/schema";
 import { Button, Card, Pill, Tabs } from "@/components/ui";
-import { LiveView } from "@/components/LiveView";
+import { LiveRail, LiveView } from "@/components/LiveView";
+import { Page, Shell, WithRail } from "@/components/Shell";
 import { StandView } from "@/components/StandView";
 import { TeamsView } from "@/components/TeamsView";
 import { ImportDialog } from "@/components/ImportDialog";
@@ -37,34 +38,19 @@ function useRoute(): [string, (h: string) => void] {
 export default function App() {
   const [path, go] = useRoute();
   const isu = path.match(/^\/(isu|knsb)\/([^/]+)(?:\/(\d+))?/);
-  if (path === "/kalender" || path === "/seizoen" || path === "/winkans-check" || isu) return <Shell go={go} path={path} isu={isu} />;
-  return <MarathonPage track={decodeURIComponent(path.replace(/^\//, "")) || "Breda"} go={go} />;
-}
-
-/** Algemene schil voor kalender en ISU-pagina's. */
-function Shell({ go, path, isu }: { go: (h: string) => void; path: string; isu: RegExpMatchArray | null }) {
-  const { theme, toggle: toggleTheme } = useTheme();
-  const wake = useWakeLock();
   return (
-    <div className="mx-auto max-w-[1400px] px-3 pb-10 pt-3 sm:px-5">
-      <header className="mb-4 flex items-center gap-2">
-        <button onClick={() => go("/kalender")} className="mr-auto text-lg font-bold">Schaatsdash</button>
-        <Button onClick={() => go("/kalender")} className={path === "/kalender" ? "text-accent" : ""}><CalendarDays className="size-4" /><span className="hidden sm:inline">Kalender</span></Button>
-        <Button onClick={() => go("/seizoen")} className={path === "/seizoen" ? "text-accent" : ""}><Trophy className="size-4" /><span className="hidden sm:inline">Seizoen</span></Button>
-        {wake.supported && (
-          <Button onClick={wake.toggle} title="Scherm aan houden" className={wake.on ? "text-accent" : ""}><MonitorSmartphone className="size-4" /></Button>
-        )}
-        <Button onClick={() => document.documentElement.requestFullscreen?.()} aria-label="Volledig scherm"><Maximize className="size-4" /></Button>
-        <Button onClick={toggleTheme} aria-label="Licht/donker">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</Button>
-      </header>
+    <Shell path={path} go={go}>
       {path === "/kalender" ? <CalendarView go={go} />
-        : path === "/seizoen" ? <Suspense fallback={<Card>Laden…</Card>}><SeasonView go={go} /></Suspense>
-        : path === "/winkans-check" ? <Suspense fallback={<Card>Laden…</Card>}><OddsCheck /></Suspense>
+        : path === "/seizoen" ? <Suspense fallback={<Loading />}><SeasonView go={go} /></Suspense>
+        : path === "/winkans-check" ? <Suspense fallback={<Loading />}><OddsCheck /></Suspense>
         : isu?.[3] ? <IsuCompetitionView src={isu[1] as Src} eventId={isu[2]} nr={Number(isu[3])} go={go} />
-        : isu ? <IsuEventView key={path} src={isu[1] as Src} eventId={isu[2]} go={go} /> : null}
-    </div>
+        : isu ? <IsuEventView key={path} src={isu[1] as Src} eventId={isu[2]} go={go} />
+        : <MarathonPage track={decodeURIComponent(path.replace(/^\//, "")) || "Breda"} go={go} />}
+    </Shell>
   );
 }
+
+const Loading = () => <p className="p-6 text-sm text-ink-2">Laden…</p>;
 
 function MarathonPage({ track, go }: { track: string; go: (h: string) => void }) {
   const setTrack = (t: string) => go(`/${encodeURIComponent(t)}`);
@@ -72,9 +58,7 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
   const [view, setView] = useState<View>("live");
   const [pollMs, setPollMs] = useState(5000);
   const [importing, setImporting] = useState(false);
-  const { theme, toggle: toggleTheme } = useTheme();
   const { follow, followList, toggle: toggleFollow } = useFollow();
-  const wake = useWakeLock();
   const race = useRace(track, mode, pollMs);
 
   const feed = race.feed;
@@ -89,73 +73,44 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
   const age = useAge(race.current?.capturedAt);
   const r = race.current?.race;
 
+  const isLive = mode === "live" && (feed.status === "live" || feed.status === "fallback");
   return (
-    <div className="mx-auto max-w-[1400px] px-3 pb-10 pt-3 sm:px-5">
-      <header className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="mr-auto min-w-0">
-          <div className="flex items-center gap-2">
-            <select
-              value={track}
-              onChange={(e) => { setTrack(e.target.value); setMode("live"); }}
-              className="h-9 max-w-[60vw] rounded-lg border border-line bg-surface px-2 text-sm font-semibold"
-              aria-label="Baan"
-            >
-              {trackOptions.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-            </select>
-            {mode === "demo" ? <Pill tone="warn">Demo · opgenomen stand</Pill>
-              : feed.status === "live" ? <Pill tone="live">Live · {age}</Pill>
-              : feed.status === "fallback" ? <Pill tone="live">Live via server · {age}</Pill>
-              : feed.status === "connecting" ? <Pill>Verbinden…</Pill>
-              : race.current ? <Pill>Opgeslagen · {age}</Pill> : null}
-            {mode === "live" && race.server.status === "ok" && <Pill>Historie uit opname</Pill>}
-          </div>
-          <h1 className="mt-1 truncate text-xl font-bold sm:text-2xl">{r?.title ?? track}</h1>
-          {r?.subtitle && <p className="truncate text-sm text-ink-2">{r.subtitle}</p>}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1">
-          <Button onClick={() => go("/kalender")} title="Kalender"><CalendarDays className="size-4" /><span className="hidden sm:inline">Kalender</span></Button>
-          <Button onClick={() => go("/seizoen")} title="Seizoensoverzicht"><Trophy className="size-4" /><span className="hidden sm:inline">Seizoen</span></Button>
-          <Button onClick={() => setImporting(true)} title="Stand plakken"><ClipboardPaste className="size-4" /><span className="hidden sm:inline">Plakken</span></Button>
-          {wake.supported && (
-            <Button onClick={wake.toggle} title="Scherm aan houden" className={wake.on ? "text-accent" : ""}>
-              <MonitorSmartphone className="size-4" /><span className="hidden sm:inline">{wake.on ? "Scherm blijft aan" : "Scherm aan"}</span>
-            </Button>
-          )}
-          <Button onClick={() => document.documentElement.requestFullscreen?.()} title="Volledig scherm" aria-label="Volledig scherm"><Maximize className="size-4" /></Button>
-          <Button onClick={toggleTheme} aria-label="Licht/donker">{theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}</Button>
-          <a href={sourceUrl(track)} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-xl px-3 text-ink-2 hover:bg-surface-2" aria-label="Bron openen"><ExternalLink className="size-4" /></a>
-        </div>
-      </header>
-
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Tabs<View>
-          value={view}
-          onChange={setView}
-          items={[{ value: "live", label: "Live" }, { value: "analyse", label: "Analyse" }, { value: "stand", label: "Stand" }, { value: "ploegen", label: "Ploegen" }]}
-        />
-        <div className="ml-auto flex items-center gap-2 text-sm text-ink-2">
+    <Page
+      title={r?.title ?? track}
+      meta={<>
+        {mode === "demo" ? <Pill tone="warn">Demo, opgenomen stand</Pill>
+          : feed.status === "live" ? <Pill tone="live">Live, {age}</Pill>
+          : feed.status === "fallback" ? <Pill tone="live">Live via server, {age}</Pill>
+          : feed.status === "connecting" ? <Pill>Verbinden…</Pill>
+          : race.current ? <Pill>Opgeslagen, {age}</Pill> : null}
+        {r?.subtitle && <span>{r.subtitle}</span>}
+        {mode === "live" && race.server.status === "ok" && <span>Historie uit opname</span>}
+      </>}
+      actions={<>
+        <select value={track} onChange={(e) => { setTrack(e.target.value); setMode("live"); }}
+          className="h-10 max-w-[15rem] rounded-lg border border-line bg-surface px-2 text-sm" aria-label="Baan">
+          {trackOptions.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+        </select>
+        <Tabs<View> value={view} onChange={setView}
+          items={[{ value: "live", label: "Live" }, { value: "analyse", label: "Analyse" }, { value: "stand", label: "Stand" }, { value: "ploegen", label: "Ploegen" }]} />
+        <Menu>
+          <Button onClick={() => setImporting(true)}><ClipboardPaste className="size-4" />Stand plakken</Button>
+          <a href={sourceUrl(track)} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-surface-2"><ExternalLink className="size-4" />Bron openen</a>
+          {mode === "demo" ? <Button onClick={() => setMode("live")}>Naar live</Button> : track === "Breda" && <Button onClick={() => setMode("demo")}>Demo bekijken</Button>}
+          {mode === "live" && race.current && <Button onClick={() => race.current && clearRace(raceKey(race.current.race))}><Trash2 className="size-4" />Opgeslagen standen wissen</Button>}
           {mode === "live" && feed.status === "fallback" && (
-            <label className="flex items-center gap-1">
-              ververs
-              <select value={pollMs} onChange={(e) => setPollMs(+e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-1">
-                {[3000, 5000, 10000, 30000].map((v) => <option key={v} value={v}>{v / 1000}s</option>)}
+            <label className="flex h-10 items-center gap-2 px-3 text-sm">Ververs elke
+              <select value={pollMs} onChange={(e) => setPollMs(+e.target.value)} className="h-8 rounded-md border border-line bg-surface px-1">
+                {[3000, 5000, 10000, 30000].map((v) => <option key={v} value={v}>{v / 1000} s</option>)}
               </select>
             </label>
           )}
-          {mode === "demo"
-            ? <Button variant="outline" onClick={() => setMode("live")}>Naar live</Button>
-            : track === "Breda" && <Button variant="outline" onClick={() => setMode("demo")}>Demo</Button>}
-          {mode === "live" && race.current && (
-            <Button title="Opgeslagen standen van deze wedstrijd wissen" aria-label="Wissen" onClick={() => race.current && clearRace(raceKey(race.current.race))}>
-              <Trash2 className="size-4" />
-            </Button>
-          )}
-        </div>
-      </div>
-
+        </Menu>
+      </>}
+      foot={<>Data: livemarathon.schaatsen.nl (KNSB). {race.snapshots.length} stand(en) vastgelegd voor deze wedstrijd. Rondesnelheden op basis van 400 m.</>}
+    >
       {mode === "live" && feed.status === "error" && (
-        <Card className="mb-4 border-s4/50 text-sm">
+        <Card className="border-s4/50 text-sm">
           <b>Geen live-verbinding.</b> {feed.error} Laatste opgeslagen stand blijft staan; je kunt ook de stand plakken.
         </Card>
       )}
@@ -165,24 +120,29 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
           <p className="text-ink-2">Nog geen stand voor {track}.</p>
           <Button variant="solid" onClick={() => setImporting(true)}><ClipboardPaste className="size-4" />Stand plakken</Button>
         </Card>
-      ) : view === "live" ? (
-        <LiveView m={race} follow={follow} onToggleFollow={toggleFollow} live={mode === "live" && (feed.status === "live" || feed.status === "fallback")} />
-      ) : view === "analyse" ? (
-        <Suspense fallback={<Card>Grafieken laden…</Card>}><AnalyseView m={race} followList={followList} /></Suspense>
-      ) : view === "stand" ? (
-        <StandView m={race} follow={follow} onToggleFollow={toggleFollow} />
       ) : (
-        <TeamsView m={race} />
+        <WithRail rail={view === "ploegen" ? null : <LiveRail m={race} follow={follow} onToggleFollow={toggleFollow} />}>
+          {(inline) => view === "live" ? <LiveView m={race} follow={follow} onToggleFollow={toggleFollow} live={isLive} inline={inline} />
+            : view === "analyse" ? <div className="grid gap-4"><Suspense fallback={<Card>Grafieken laden…</Card>}><AnalyseView m={race} followList={followList} /></Suspense>{inline}</div>
+            : view === "stand" ? <StandView m={race} follow={follow} onToggleFollow={toggleFollow} />
+            : <TeamsView m={race} />}
+        </WithRail>
       )}
-
-      <footer className="mt-6 text-xs text-ink-2">
-        Data: livemarathon.schaatsen.nl (KNSB). {race.snapshots.length} stand(en) vastgelegd voor deze wedstrijd. Ronde-snelheden op basis van 400 m.
-      </footer>
 
       {importing && (
         <ImportDialog track={track} onClose={() => setImporting(false)} onDone={() => { setImporting(false); setMode("live"); }} />
       )}
-    </div>
+    </Page>
+  );
+}
+
+/** Zelden gebruikte acties, uit de weg. */
+function Menu({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+      <summary aria-label="Meer opties" className="grid size-10 cursor-pointer list-none place-items-center rounded-lg border border-line bg-surface hover:bg-surface-2 [&::-webkit-details-marker]:hidden"><Ellipsis className="size-4" /></summary>
+      <div className="absolute right-0 z-10 mt-1 grid w-max justify-items-start rounded-lg border border-line bg-surface p-1 shadow-lg">{children}</div>
+    </details>
   );
 }
 

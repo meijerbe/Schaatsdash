@@ -3,7 +3,7 @@ import type { Pace } from "@/lib/prpace";
 import { cn, fmtTime } from "@/lib/format";
 import { signed } from "./ChampionshipView";
 import { LapProfile } from "./LapProfile";
-import { Tabs } from "./ui";
+import { Tabs, Note } from "./ui";
 
 const axis = { stroke: "var(--text-2)", fontSize: 12, tickLine: false, axisLine: false } as const;
 export interface PaceRider { nr: number; name: string; color: string; ring: boolean; riding: boolean }
@@ -24,7 +24,8 @@ export function PrPace({ riders, paces, lapCount, loading, failed, adj, setAdj, 
   const dim = (nr: number) => (focus != null && focus !== nr ? 0.15 : 1);
   const missing = riders.filter((r) => !paces.get(r.nr)).map((r) => r.name);
   return (
-    <div>
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @5xl:grid-cols-2">
+      <div className="min-w-0">
       {list.some((r) => r.p.factor != null && Math.abs(r.p.factor - 1) > 0.001) && (
         <div className="mb-2"><Tabs value={adj ? "adj" : "real"} onChange={(v) => setAdj(v === "adj")} items={[{ value: "real", label: "Echt PR" }, { value: "adj", label: "Omgerekend naar deze baan" }]} /></div>
       )}
@@ -48,7 +49,7 @@ export function PrPace({ riders, paces, lapCount, loading, failed, adj, setAdj, 
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <ul className="mt-2 grid gap-1.5 lg:grid-cols-2">
+      <ul className="mt-2 grid gap-1.5 @2xl:grid-cols-2">
         {sorted.map(({ p, ...r }) => {
           const d = p.diff.at(-1)!.d;
           return (
@@ -79,11 +80,12 @@ export function PrPace({ riders, paces, lapCount, loading, failed, adj, setAdj, 
           );
         })}
       </ul>
-      <p className="mt-2 text-xs text-ink-2">
+      <Note>
         Boven de lijn = sneller dan het eigen PR-schema op dat punt. Het schema bestaat uit de echte doorkomsten van de PR-race. "Geschat schema": die ronden zijn niet te vinden, dan is het PR verdeeld zoals vergelijkbare rijders hun race opbouwen.
         {" "}Omgerekend = schatting met het gemiddelde hoogte-effect van 2,1% per 1000 m; per rijder en per dag kan dat afwijken. Koers = eindtijd als de rit zo doorloopt.{failed && " Opzoeken van PR-races is mislukt, dus alle schema's zijn nu geschat."}
         {missing.length > 0 && ` Zonder schema: ${missing.join(", ")}.`}
-      </p>
+      </Note>
+      </div>
       <LapProfile riders={sorted} lapCount={lapCount} adj={adj} />
     </div>
   );

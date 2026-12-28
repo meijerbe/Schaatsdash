@@ -34,8 +34,8 @@ export function AnalyseView({ m, followList, teamLabel = "Ploeg" }: { m: RaceMod
   const lapsCaptured = gapSeries.length;
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
-      <Card className="lg:row-span-3">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @4xl:grid-cols-2">
+      <Card className="@4xl:row-span-3">
         <CardTitle right={<Legend />}>Achterstand op de leider (zelfde ronde)</CardTitle>
         <div style={{ height: Math.max(260, gapRows.length * 20) }}>
           <ResponsiveContainer>

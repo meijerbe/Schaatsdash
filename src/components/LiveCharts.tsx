@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, SlidersHorizontal } from "lucide-react";
 import type { buildAllround, Course } from "@/lib/allround";
 import { useSlots, useStored } from "@/lib/hooks";
 import { usePaces } from "@/lib/prpace";
 import type { Src } from "@/lib/isu";
 import { PrPace } from "./PrPace";
 import { cn, fmtTime } from "@/lib/format";
-import { Card, CardTitle, Tabs } from "./ui";
+import { Button, Card, CardTitle, Tabs, Note } from "./ui";
 import { short, signed, surname } from "./ChampionshipView";
 
 type Model = ReturnType<typeof buildAllround>;
@@ -35,6 +35,8 @@ export function LiveCharts({ m, follow, src, pbs }: { m: Model; follow: number[]
   const [manual, setManual] = useState<number[] | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
   const on = (l: Layer) => layers[l] ?? true;
+  const [layersOpen, setLayersOpen] = useState(false);
+  const hidden = (Object.keys(LAYERS) as Layer[]).filter((l) => !on(l)).length;
 
   const lapCount = m.cur.comp?.distance.lapCount ?? 0;
   const ranked = m.courses.filter((c) => c.state === "gereden").sort((a, b) => a.now! - b.now!);
@@ -47,7 +49,7 @@ export function LiveCharts({ m, follow, src, pbs }: { m: Model; follow: number[]
   const slots = useSlots(sel, 8);
 
   if (!m.refRow || !m.courses.length) return m.finished ? null : (
-    <Card><CardTitle>Race om de koppositie · {short(m.cur.name)}</CardTitle>
+    <Card><CardTitle>Race om de koppositie, {short(m.cur.name)}</CardTitle>
       <p className="text-sm text-ink-2">Start zodra de eerste rijder de {m.cur.name} heeft gereden. Tot dan is er geen tijd om tegen af te zetten.</p></Card>
   );
 
@@ -65,10 +67,11 @@ export function LiveCharts({ m, follow, src, pbs }: { m: Model; follow: number[]
 
   return (
     <Card>
-      <CardTitle>{m.finished ? "Slotafstand" : "Race om de koppositie"} · {short(m.cur.name)}</CardTitle>
+      <CardTitle>{m.finished ? "Slotafstand" : "Race om de koppositie"}, {short(m.cur.name)}</CardTitle>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {!m.finished && m.podiumGap != null && <Tabs<Goal> value={goal} onChange={setGoal} items={[{ value: "1e", label: "Doel: 1e" }, { value: "3e", label: "Doel: podium" }]} />}
-        {(Object.keys(LAYERS) as Layer[]).filter((l) => !m.finished || l === "podium" || l === "labels" || l === "pr").map((l) => (
+        <Button variant="outline" className="h-9" aria-expanded={layersOpen} onClick={() => setLayersOpen(!layersOpen)}><SlidersHorizontal className="size-4" />Weergave{hidden > 0 && ` (${hidden} uit)`}</Button>
+        {layersOpen && (Object.keys(LAYERS) as Layer[]).filter((l) => !m.finished || l === "podium" || l === "labels" || l === "pr").map((l) => (
           <button key={l} aria-pressed={on(l)} onClick={() => setLayers({ ...ON, ...layers, [l]: !on(l) })}
             className={cn("inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm", on(l) ? "border-transparent bg-surface-2" : "border-line text-ink-2")}>
             {on(l) ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}{LAYERS[l]}
@@ -76,7 +79,7 @@ export function LiveCharts({ m, follow, src, pbs }: { m: Model; follow: number[]
         ))}
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @4xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="min-w-0">
           <h3 className="mb-2 text-sm font-semibold">Verschil met {surname(m.refRow.name)} per doorkomst</h3>
           <CourseChart {...ctx} list={visible.filter((c) => sel.includes(c.nr))} />
@@ -198,7 +201,7 @@ function Chips({ list, m, gap, goal, lapCount, slots, focus, setFocus, toggle }:
   const [all, setAll] = useState(false);
   const sorted = [...list].sort((a, b) => order[a.state] - order[b.state] || (a.state === "wacht" ? (a.pair ?? 0) - (b.pair ?? 0) : a.now! - b.now!));
   return (<>
-    <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
+    <ul className="mt-2 grid gap-1.5 @lg:grid-cols-2">
       {(all ? sorted : sorted.slice(0, 8)).map((c) => {
         const n = needOf(c, m, gap, lapCount);
         return (
@@ -264,12 +267,12 @@ function Ladder({ m, gap, on, slots, toggle, list, lapCount, goal }: Ctx & { lis
           );
         })}
       </ol>
-      <p className="mt-2 text-xs text-ink-2">
+      <Note>
         Seconden achter de leider op de {short(m.cur.name)}, eerdere afstanden meegerekend.
         {!m.finished && <> Open rondje = waar een rijder uitkomt als hij zijn PR rijdt. Kleine tijd = nodig voor {goal === "1e" ? "de leiding" : "het podium"}.</>}
         {" "}Tik op een naam om hem in de grafiek te zetten.
         {without.length > 0 && ` Zonder PR: ${without.map((c) => surname(c.name)).join(", ")}.`}
-      </p>
+      </Note>
     </div>
   );
 }

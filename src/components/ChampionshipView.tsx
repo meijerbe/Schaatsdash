@@ -3,10 +3,11 @@ import { Star } from "lucide-react";
 import { getPersonalBests, getResults, getSkaterBests, type IsuChampionship, type IsuCompetition, type IsuResult, type PrBest, type Src } from "@/lib/isu";
 import { buildAllround, buildStages, stageNr, type Row, type ToRide } from "@/lib/allround";
 import { useScopedFollow } from "@/lib/hooks";
-import { useOdds } from "@/lib/useOdds";
+import { useOdds, type OddsState } from "@/lib/useOdds";
 import { cn, fmtTime } from "@/lib/format";
-import { Card, CardTitle, Pill, Tabs } from "./ui";
+import { Card, CardTitle, Tabs } from "./ui";
 import { PairCard } from "./PairCard";
+import { RailBlock, WithRail } from "./Shell";
 
 const OddsCard = lazy(() => import("./OddsCard").then((x) => ({ default: x.OddsCard })));
 const LiveCharts = lazy(() => import("./LiveCharts").then((x) => ({ default: x.LiveCharts })));
@@ -82,7 +83,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
   src: Src; eventId: string; ch: IsuChampionship; comps: IsuCompetition[]; go: (h: string) => void;
 }) {
   const { results, pbs, bests, bestsReady, error, loaded } = useStageData(src, eventId, ch, comps);
-  const [view, setView] = useState<"stand" | "analyse">("stand");
+  const [view, setView] = useState<"nu" | "klassement" | "analyse" | null>(null);
   const { follow, followList, toggle } = useScopedFollow(`${src}:${eventId}:${ch.category}`);
   const stages = useMemo(() => buildStages(ch, comps, results), [ch, comps, results]);
   const m = useMemo(() => buildAllround(stages, pbs), [stages, pbs]);
@@ -93,78 +94,51 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
   if (!m.rows.length) return <Card className="text-sm text-ink-2">Nog geen startlijst gepubliceerd.</Card>;
 
   const riding = m.toRide.filter((r) => r.lap > 0);
-  const lapCount = m.cur.comp?.distance.lapCount ?? 0;
   const live = !!m.cur.comp?.isLive;
   const waiting = m.toRide.filter((r) => r.lap === 0);
   const nextPair = waiting[0]?.pair ?? null;
-  const pairs = <PairCard src={src} stages={stages} k={m.k} finished={m.finished} pbs={pbs} chance={chance} />;
   const star = (nr: number) => <FollowStar on={follow.has(nr)} onClick={() => toggle(nr)} />;
+  const shown = view ?? (m.finished ? "klassement" : "nu");
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        {stages.map((s, i) => {
-          const state = m.finished || i < m.k ? "klaar" : i === m.k ? (live ? "live" : m.riddenNow ? "bezig" : "volgende") : "";
-          return (
-            <button key={s.nr} onClick={() => go(`/${src}/${eventId}/${s.nr}`)}
-              className={cn("rounded-xl border border-line px-3 py-2 text-left hover:bg-surface-2", i === m.k && !m.finished && "border-accent")}>
-              <span className="block font-semibold">{short(s.name)}</span>
-              <span className={cn("block text-xs", state === "live" ? "font-semibold text-good" : "text-ink-2")}>
-                {state || (s.comp ? new Date(s.comp.start).toLocaleString("nl-NL", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "gepland")}
-              </span>
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <ol className="flex max-w-full overflow-x-auto rounded-lg border border-line bg-surface text-sm" aria-label="Afstanden">
+          {stages.map((s, i) => {
+            const past = m.finished || i < m.k, here = i === m.k && !m.finished;
+            const state = past ? "klaar" : here ? (live ? `live, ${m.ranking.length && m.riddenNow ? m.ranking.length : 0} van ${s.results.length}` : m.riddenNow ? "bezig" : "volgende")
+              : s.comp ? new Date(s.comp.start).toLocaleString("nl-NL", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "gepland";
+            return (
+              <li key={s.nr} className="flex border-line not-first:border-l">
+                <button onClick={() => go(`/${src}/${eventId}/${s.nr}`)} title={`Uitslag ${short(s.name)}`} className={cn("whitespace-nowrap border-b-3 px-4 py-1.5 text-left hover:bg-surface-2", here ? "border-accent" : past ? "border-ink-2/50" : "border-transparent")}>
+                  <span className="block font-semibold">{short(s.name)}</span>
+                  <span className={cn("tabular block text-xs", here && live ? "font-semibold text-good" : "text-ink-2")}>{state}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        <Tabs value={shown} onChange={setView} items={[{ value: "nu", label: m.finished ? "Ritten" : live ? "Live" : "Rit voor rit" }, { value: "klassement", label: m.finished ? "Eindstand" : "Klassement" }, { value: "analyse", label: "Analyse" }]} />
       </div>
 
-      <Tabs value={view} onChange={setView} items={[{ value: "stand", label: m.finished ? "Stand" : "Live stand" }, { value: "analyse", label: "Analyse" }]} />
-      {view === "analyse" ? (
-        <Suspense fallback={<Card className="text-sm text-ink-2">Grafieken laden…</Card>}>
-          <ChampionshipAnalysis src={src} m={m} stages={stages} pbs={pbs} follow={followList} />
-        </Suspense>
-      ) : (<>
-      {riding.length > 0 && (
-        <Card className="border-good/50">
-          <CardTitle right={<Pill tone="live">Rit {riding[0].pair}</Pill>}>Nu op het ijs · {m.cur.name}</CardTitle>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {riding.map((r) => (
-              <div key={r.nr} className="rounded-xl bg-surface-2 p-3">
-                <div className="flex items-center gap-2">
-                  {star(r.nr)}
-                  <span className="min-w-0 truncate text-lg font-bold">{r.name}</span>
-                  <span className="ml-auto text-xs text-ink-2">{laneLabel(r.lane)}</span>
-                </div>
-                <div className="tabular mt-1 flex items-baseline gap-3">
-                  <span className="text-2xl font-bold">{fmtTime(r.passage, 2)}</span>
-                  <span className="text-sm text-ink-2">ronde {r.lap}/{lapCount}</span>
-                </div>
-                {r.virtual != null && m.lead && (
-                  <p className="tabular mt-1 text-sm">
-                    Klassement: <b className={r.virtual <= 0 ? "text-good" : ""}>{signed(r.virtual)} s</b>{" "}
-                    <span className="text-ink-2">t.o.v. {surname(m.lead.name)} op dit punt</span>
-                  </p>
-                )}
-                {r.needLead != null && (
-                  <p className="tabular text-sm text-ink-2">
-                    Nodig voor de leiding: {fmtTime(r.needLead, 2)}
-                    {r.passage != null && lapCount > r.lap && <>, dus nog {lapCount - r.lap}× <b className="text-ink">{((r.needLead - r.passage) / (lapCount - r.lap)).toFixed(1)}</b></>}
-                  </p>
-                )}
-              </div>
-            ))}
+      <WithRail rail={shown === "klassement" ? null : <StandRail m={m} chance={chance} follow={follow} star={star} waiting={waiting} />}>
+        {(inline) => shown === "analyse" ? (
+          <Suspense fallback={<Card className="text-sm text-ink-2">Grafieken laden…</Card>}>
+            <ChampionshipAnalysis src={src} m={m} stages={stages} pbs={pbs} follow={followList} />
+          </Suspense>
+        ) : shown === "nu" ? (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+            <PairCard src={src} stages={stages} k={m.k} finished={m.finished} pbs={pbs} chance={chance} riding={{ list: riding, lead: m.lead?.name ?? null }} />
+            {inline}
+            {(m.riddenNow || riding.length > 0) && (
+              <Suspense fallback={<Card className="h-96 text-sm text-ink-2">Grafiek laden…</Card>}>
+                <LiveCharts key={m.cur.nr} m={m} follow={followList} src={src} pbs={pbs} />
+              </Suspense>
+            )}
+            <Suspense fallback={null}><OddsCard stages={stages} odds={chance} finished={m.finished} follow={followList} /></Suspense>
           </div>
-        </Card>
-      )}
-      {!m.finished && pairs}
-      {(m.riddenNow || riding.length > 0) && (
-        <Suspense fallback={<Card className="h-96 text-sm text-ink-2">Grafiek laden…</Card>}>
-          <LiveCharts key={m.cur.nr} m={m} follow={followList} src={src} pbs={pbs} />
-        </Suspense>
-      )}
-      <Suspense fallback={null}><OddsCard stages={stages} odds={chance} finished={m.finished} follow={followList} /></Suspense>
-      {m.finished && pairs}
-
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        ) : (
+          <div className={cn("grid grid-cols-[minmax(0,1fr)] items-start gap-4", !m.finished && "@4xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]")}>
         <Card className="p-0!">
           <div className="p-4 pb-1">
             <CardTitle>{m.finished ? "Eindklassement" : m.upTo === 0 ? "Klassement" : `Klassement na ${stages[m.upTo - 1].name}${m.riddenNow ? " (virtueel)" : ""}`}</CardTitle>
@@ -211,7 +185,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
         {!m.finished && (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
             <Card className="p-0!">
-              <div className="p-4 pb-1"><CardTitle>Moet nog rijden · {m.cur.name}</CardTitle></div>
+              <div className="p-4 pb-1"><CardTitle>Moet nog rijden, {short(m.cur.name)}</CardTitle></div>
               <div className="overflow-x-auto">
                 <table className="tabular w-full text-sm">
                   <thead className="text-xs text-ink-2">
@@ -243,9 +217,54 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
             )}
           </div>
         )}
-      </div>
-      </>)}
+          </div>
+        )}
+      </WithRail>
     </div>
+  );
+}
+
+/** Altijd in beeld: de stand met winkans, en wie er nog komt met de tijd die nodig is. */
+function StandRail({ m, chance, follow, star, waiting }: {
+  m: ReturnType<typeof buildAllround>; chance: OddsState; follow: Set<number>; star: (nr: number) => React.ReactNode; waiting: ToRide[];
+}) {
+  const odds = m.finished ? undefined : chance.list.at(-1)?.o;
+  const list = m.upTo > 0 ? m.ranking.filter((r) => r.pos <= 8 || follow.has(r.nr)) : [];
+  // Wie nog moet: de besten van vóór deze afstand eerst, want die bepalen de uitslag
+  const before = (r: ToRide) => r.points.slice(0, m.k).reduce<number>((s, p) => s + (p ?? 0), 0);
+  const todo = m.riddenNow ? [...waiting].sort((a, b) => before(a) - before(b)).filter((r, i) => i < 5 || follow.has(r.nr)) : [];
+  const pct = (nr: number) => { const p = odds?.get(nr)?.win; return p == null ? "" : p > 0 && p < 0.01 ? "<1%" : p > 0.99 && p < 1 ? ">99%" : `${Math.round(p * 100)}%`; };
+  return (
+    <>
+      <RailBlock title={m.finished ? "Eindstand" : m.riddenNow ? "Virtuele stand" : "Stand"} right={odds ? "Winkans" : undefined}>
+        {!list.length && <p className="text-sm text-ink-2">Nog geen uitslagen.</p>}
+        <ol className="tabular text-sm">
+          {list.map((r) => (
+            <li key={r.nr} className={cn("grid grid-cols-[1.25rem_1.25rem_minmax(0,1fr)_auto_2.6rem] items-center gap-1.5 border-t border-line py-1.5 first:border-t-0", follow.has(r.nr) && "bg-accent/10")}>
+              {star(r.nr)}<b className="text-right">{r.pos}</b>
+              <span className="truncate font-medium">{surname(r.name)}</span>
+              <span className="text-ink-2">{r.pos === 1 ? pts(r.total) : `+${fmtTime(r.gapSec, 2)}`}</span>
+              <span className="text-right font-semibold">{pct(r.nr)}</span>
+            </li>
+          ))}
+        </ol>
+        {list.length > 1 && <p className="mt-1.5 text-xs text-ink-2">Achterstand in seconden op de {short(m.refStage.name)}.</p>}
+      </RailBlock>
+      {todo.length > 0 && (
+        <RailBlock title="Moet nog rijden" right="Nodig voor 1e">
+          <ul className="tabular text-sm">
+            {todo.map((r) => (
+              <li key={r.nr} className={cn("grid grid-cols-[1.25rem_minmax(0,1fr)_auto_3.6rem] items-center gap-1.5 border-t border-line py-1.5 first:border-t-0", follow.has(r.nr) && "bg-accent/10")}>
+                {star(r.nr)}<span className="truncate font-medium">{surname(r.name)}</span>
+                <span className="text-xs text-ink-2">rit {r.pair ?? "–"}</span>
+                <span className={cn("text-right font-semibold", r.needLead != null && r.pb != null && r.needLead >= r.pb && "text-good")}>{fmtTime(r.needLead, 2)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-xs text-ink-2">Groen: een PR is niet nodig.</p>
+        </RailBlock>
+      )}
+    </>
   );
 }
 

@@ -9,7 +9,7 @@ import { skaterName } from "@/lib/isu";
 import { isDone, type buildAllround, type Row, type Stage } from "@/lib/allround";
 import { useSlots } from "@/lib/hooks";
 import { cn, parseTime } from "@/lib/format";
-import { Card, CardTitle, Tabs } from "./ui";
+import { Card, CardTitle, Tabs, Note } from "./ui";
 import { short, signed, surname } from "./ChampionshipView";
 
 type Model = ReturnType<typeof buildAllround>;
@@ -66,7 +66,7 @@ export function ChampionshipAnalysis({ src, m, stages, pbs, follow }: {
         </div>
       </Card>
       <Highlights stages={stages} order={order} pbs={pbs} full={full} />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 @4xl:grid-cols-2">
         <Progress {...ctx} full={full} />
         <Profile {...ctx} />
       </div>
@@ -107,7 +107,7 @@ function Highlights({ stages, order, pbs, full }: { stages: Stage[]; order: Row[
     if (up && up.from > up.to) tiles.push({ label: `Grootste stijger ${short(stages[full - 1].name)}`, value: `${up.from}e → ${up.to}e`, sub: up.r.name });
   }
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
       {tiles.map((t) => (
         <Card key={t.label} className="p-3!">
           <div className="text-xs text-ink-2">{t.label}</div>
@@ -150,7 +150,7 @@ function Progress({ stages, order, picked, colorOf, dashOf, full }: Ctx & { full
         </ResponsiveContainer>
       </div>
       <Legend items={picked.map((r) => ({ name: surname(r.name), color: colorOf(r.nr)!, dash: !!dashOf(r.nr) }))} />
-      <p className="mt-1 text-xs text-ink-2">Achterstand op de leider in punten (seconden per 500 m). Hoe hoger, hoe beter. Grijs = overige rijders{full < stages.length ? "; alleen volledig gereden afstanden tellen mee" : ""}.</p>
+      <Note>Achterstand op de leider in punten (seconden per 500 m). Hoe hoger, hoe beter. Grijs = overige rijders{full < stages.length ? "; alleen volledig gereden afstanden tellen mee" : ""}.</Note>
     </Card>
   );
 }
@@ -189,7 +189,7 @@ function Profile({ stages, order, picked, colorOf, dashOf, toggle }: Ctx) {
             </ResponsiveContainer>
           </div>
           <Legend items={picked.map((r) => ({ name: surname(r.name), color: colorOf(r.nr)!, dash: !!dashOf(r.nr) }))} />
-          <p className="mt-1 text-xs text-ink-2">Tijd per 500 m op beide assen. Rechts = snel op de {min} m, boven = sterk op de {longName}. Rechtsboven zit de complete rijder. Tik op een punt om te kiezen.</p>
+          <Note>Tijd per 500 m op beide assen. Rechts = snel op de {min} m, boven = sterk op de {longName}. Rechtsboven zit de complete rijder. Tik op een punt om te kiezen.</Note>
         </>
       )}
     </Card>
@@ -235,10 +235,10 @@ function Matrix({ stages, order, colorOf, toggle, pbs }: Ctx & { pbs: Map<number
           </tbody>
         </table>
       </div>
-      <p className="px-4 pb-3 text-xs text-ink-2">
+      <Note className="px-4 pb-3">
         Verschil in seconden op die afstand. De kleur is omgerekend per 500 m, dus afstanden zijn eerlijk te vergelijken: hoe donkerder blauw, hoe meer verlies.
         {mode === "pr" && " Groen met een min = nieuw PR. PR's komen vaak van snellere hooglandbanen."}
-      </p>
+      </Note>
     </Card>
   );
 }
@@ -272,7 +272,7 @@ function Distance({ stages, order, picked, colorOf, dashOf, toggle, src, pbs }: 
         <div className="overflow-x-auto"><Tabs value={String(s.nr)} onChange={(v) => setNr(Number(v))} items={avail.map((x) => ({ value: String(x.nr), label: short(x.name) }))} /></div>
       )}
       <Card>
-        <CardTitle>Verschil per doorkomst · {short(s.name)}</CardTitle>
+        <CardTitle>Verschil per doorkomst, {short(s.name)}</CardTitle>
         {shown.length ? (
           <>
             <div className="h-64">
@@ -318,7 +318,7 @@ function Distance({ stages, order, picked, colorOf, dashOf, toggle, src, pbs }: 
             </tbody>
           </table>
         </div>
-        <p className="px-4 pb-3 text-xs text-ink-2">Volle ronden van 400 m, op volgorde van de uitslag. Donkerder = langzamer. Verval = laatste min eerste volle ronde.</p>
+        <Note className="px-4 pb-3">Volle ronden van 400 m, op volgorde van de uitslag. Donkerder = langzamer. Verval = laatste min eerste volle ronde.</Note>
       </Card>
     </>
   );

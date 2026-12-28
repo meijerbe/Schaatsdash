@@ -178,3 +178,11 @@ vergelijkbare rijders (de 7 dichtstbijzijnde PR/eindtijden, geschaald naar dezel
 - Weetjes zijn vaste regels op de uitslagen, met een gewicht (`w`). "Tot nu toe" wordt "tot dan toe" zodra iemand het verbetert.
   Vergelijkingen pas bij minstens vier andere rijders. De lijst "Opvallend" toont alleen weetjes die nog gelden en `w >= 5`.
 - "Vorm" = gemiddelde afwijking van het PR, omgerekend naar deze baan, op de al gereden afstanden.
+
+### Indeling en vormgeving
+
+- `Shell.tsx`: zijbalk vanaf 1024 px (ingeklapt tot 1280 px, keuze wordt bewaard), daaronder een tabbalk onderin. `Page` = kop, `WithRail` = vaste zijkolom vanaf 1280 px; smaller plaatst de pagina hem zelf (`inline`).
+- `lib/agenda.ts`: één opvraging voor zijbalk en kalender.
+- Kaarten zijn containers: gebruik `@lg:`/`@4xl:` in plaats van `lg:`, zodat de indeling klopt met en zonder zijbalk.
+- Kleuren en letter (Archivo, smal gezet voor cijfers en koppen) staan in `index.css`. Oranje is alleen voor actief of gevolgd. Wit/rood bandje = binnen-/buitenbaan.
+- Lange uitleg gaat in `Note` (dichtgeklapt).

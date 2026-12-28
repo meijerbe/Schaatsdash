@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { SD_READ_URL } from "@/lib/server";
-import { Card, CardTitle, Pill } from "@/components/ui";
+import { Card, Note } from "@/components/ui";
+import { Page, RailBlock, WithRail } from "@/components/Shell";
 import { cn, fmtTime } from "@/lib/format";
 
 /**
@@ -105,45 +106,52 @@ export function SeasonView({ go }: { go: (h: string) => void }) {
   const cols = COLS.filter((c) => (c.key !== "kop" || anyKop) && (c.key !== "points" || anyPoints));
 
   return (
-    <div className="grid gap-4">
-      <Card>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="mr-auto">
-            <h1 className="text-xl font-bold">Seizoensoverzicht</h1>
-            <p className="text-sm text-ink-2">Per rijder over alle opgenomen livemarathon-wedstrijden.</p>
-          </div>
+    <Page
+      title="Seizoen marathon"
+      meta={data ? <span>{races.length} wedstrijden, {data.riders.length} rijders, {races.filter((r) => r.full).length} met volledige rondedata</span> : <span>Per rijder over alle opgenomen wedstrijden</span>}
+      actions={<>
           <label className="grid gap-1 text-xs text-ink-2">
-            Seizoen
-            <select value={season} onChange={(e) => setSeason(Number(e.target.value))} className="h-10 rounded-xl border border-line bg-surface px-2 text-sm text-ink">
+            <span className="sr-only">Seizoen</span>
+            <select value={season} onChange={(e) => setSeason(Number(e.target.value))} className="h-10 rounded-lg border border-line bg-surface px-2 text-sm text-ink">
               {[current, current - 1].map((y) => <option key={y} value={y}>{y}/{String(y + 1).slice(2)}</option>)}
             </select>
           </label>
           <label className="grid gap-1 text-xs text-ink-2">
-            Categorie
-            <select value={cat ?? ""} onChange={(e) => pickCat(e.target.value)} className="h-10 max-w-[16rem] rounded-xl border border-line bg-surface px-2 text-sm text-ink">
+            <span className="sr-only">Categorie</span>
+            <select value={cat ?? ""} onChange={(e) => pickCat(e.target.value)} className="h-10 max-w-[16rem] rounded-lg border border-line bg-surface px-2 text-sm text-ink">
               <option value="">Alle categorieën</option>
               {cat && !data?.categories.some((c) => c.category === cat) && <option value={cat}>{cat}</option>}
               {data?.categories.map((c) => <option key={c.category} value={c.category}>{c.category} ({c.races})</option>)}
             </select>
           </label>
           <label className="grid gap-1 text-xs text-ink-2">
-            Zoeken
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Naam of ploeg" className="h-10 w-44 rounded-xl border border-line bg-surface px-3 text-sm text-ink" />
+            <span className="sr-only">Zoeken</span>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Zoek naam of ploeg" className="h-10 w-44 rounded-lg border border-line bg-surface px-3 text-sm text-ink" />
           </label>
-        </div>
-      </Card>
-
+      </>}
+    >
       {err && <Card className="text-sm text-bad">Kon seizoensdata niet laden: {err}</Card>}
       {!data && !err && <Card className="text-sm text-ink-2">Laden…</Card>}
 
       {data && (
-        <>
-          <div className="grid grid-cols-3 gap-3">
-            <Kpi label="Wedstrijden" value={races.length} />
-            <Kpi label="Rijders" value={data.riders.length} />
-            <Kpi label="Met rondedata" value={races.filter((r) => r.full).length} hint="nodig voor kopwerk" />
-          </div>
-
+        <WithRail rail={<RailBlock title="Opgenomen wedstrijden">
+            <ul className="-mx-2 grid gap-1 text-sm">
+              {races.map((x) => (
+                <li key={x.race}>
+                  <button onClick={() => go(`/${encodeURIComponent(x.track)}`)} className="grid w-full grid-cols-[3.5rem_minmax(0,1fr)] items-baseline gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface">
+                    <span className="tabular text-ink-2">{new Date(x.date).toLocaleDateString("nl-NL", { day: "numeric", month: "short" })}</span>
+                    <span className="min-w-0"><span className="block truncate font-medium">{x.title ?? x.track}</span><span className="block truncate text-xs text-ink-2">{x.track}{!cat && x.category ? `, ${x.category}` : ""}{x.full ? ", rondedata" : ""}</span></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <Note label="Wat staat er in deze lijst?">
+              Livemarathon bewaart per baan alleen de laatste wedstrijd. Oudere wedstrijden staan hier alleen als ze
+              zijn opgenomen; de opname draait automatisch tijdens elke wedstrijd. Kopwerk ontstaat alleen uit wedstrijden
+              met volledige rondedata. Uitlopers is de U-markering van de jury in de eindstand, geen eigen schatting.
+            </Note>
+</RailBlock>}>
+          {(inline) => <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
           <Card className="overflow-hidden p-0!">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-sm">
@@ -203,38 +211,11 @@ export function SeasonView({ go }: { go: (h: string) => void }) {
             </div>
           </Card>
 
-          <Card>
-            <CardTitle>Opgenomen wedstrijden</CardTitle>
-            <ul className="grid gap-1 text-sm">
-              {races.map((x) => (
-                <li key={x.race}>
-                  <button onClick={() => go(`/${encodeURIComponent(x.track)}`)} className="grid w-full grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-surface-2">
-                    <span className="tabular text-ink-2">{new Date(x.date).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "2-digit" })}</span>
-                    <span className="truncate">{x.title ?? x.track} <span className="text-ink-2">· {x.track}{!cat && x.category ? ` · ${x.category}` : ""}</span></span>
-                    {x.full ? <Pill tone="live">rondedata</Pill> : <Pill>eindstand</Pill>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 text-xs text-ink-2">
-              Livemarathon bewaart per baan alleen de laatste wedstrijd. Oudere wedstrijden staan hier alleen als ze
-              zijn opgenomen; de opname draait automatisch tijdens elke wedstrijd. Kopwerk ontstaat alleen uit wedstrijden
-              met volledige rondedata. Uitlopers is de U-markering van de jury in de eindstand, geen eigen schatting.
-            </p>
-          </Card>
-        </>
+            {inline}
+          </div>}
+        </WithRail>
       )}
-    </div>
-  );
-}
-
-function Kpi({ label, value, hint }: { label: string; value: number; hint?: string }) {
-  return (
-    <Card className="p-3">
-      <div className="text-xs text-ink-2">{label}</div>
-      <div className="tabular text-2xl font-bold">{value}</div>
-      {hint && <div className="text-xs text-ink-2">{hint}</div>}
-    </Card>
+    </Page>
   );
 }
 

@@ -6,8 +6,9 @@ import {
 } from "@/lib/isu";
 import { buildModel, useScopedFollow } from "@/lib/hooks";
 import { cn } from "@/lib/format";
-import { Button, Card, Pill, Tabs } from "./ui";
-import { LiveView } from "./LiveView";
+import { Card, Pill, Tabs } from "./ui";
+import { Page, RailBlock, WithRail } from "./Shell";
+import { LiveRail, LiveView } from "./LiveView";
 import { StandView } from "./StandView";
 import { ChampionshipView } from "./ChampionshipView";
 import { RinkAltitude } from "@/lib/prpace";
@@ -36,7 +37,6 @@ function usePoll<T>(fn: (s: AbortSignal) => Promise<T>, deps: unknown[], live: b
 }
 
 const catLabel = (c: string) => (c === "M" ? "Mannen" : c === "F" ? "Vrouwen" : c);
-const typeLabel: Record<string, string> = { ID: "Afstand", MS: "Massastart", TS: "Teamsprint", TP: "Ploegenachtervolging" };
 
 const champLabel = (type: string, cat: string) => `${type === "sprint" ? "Sprint" : type === "allround" ? "Allround" : type} ${catLabel(cat).toLowerCase()}`;
 
@@ -63,14 +63,16 @@ export function IsuEventView({ src, eventId, go }: { src: Src; eventId: string; 
   }, [comps.data]);
 
   return (
-    <div className="grid gap-4">
-      <div className="flex items-center gap-2">
-        <Button onClick={() => go("/kalender")}><ArrowLeft className="size-4" />Kalender</Button>
-      </div>
-      <div>
-        <h1 className="text-2xl font-bold">{ev?.name ?? eventId}</h1>
-        {ev && <p className="text-ink-2">{ev.track.name}, {ev.track.city} ({ev.track.country}) · {new Date(ev.start).toLocaleDateString("nl-NL")} – {new Date(ev.end).toLocaleDateString("nl-NL")}</p>}
-      </div>
+    <Page
+      title={ev?.name ?? "Toernooi laden…"}
+      meta={ev && <span>{ev.track.name}, {ev.track.city} ({ev.track.country}), {dates(ev)}</span>}
+      actions={chs.length > 0 && (
+        <div className="max-w-full overflow-x-auto">
+          <Tabs value={active} onChange={setTab} items={[...chs.map((c) => ({ value: c.identifier, label: champLabel(c.type, c.category) })), { value: "programma", label: "Programma" }]} />
+        </div>
+      )}
+      foot={<>Bron: {SRC[src].credit}. Tijden in je lokale tijdzone.</>}
+    >
       {comps.error && <Card className="text-sm text-bad">Programma ophalen mislukt: {comps.error}</Card>}
       {!comps.data && !comps.error && <Card>Programma laden…</Card>}
       {comps.data?.length === 0 && (
@@ -79,43 +81,40 @@ export function IsuEventView({ src, eventId, go }: { src: Src; eventId: string; 
           met bij een allround- of sprinttoernooi ook het live klassement.
         </Card>
       )}
-      {chs.length > 0 && (
-        <div className="overflow-x-auto">
-          <Tabs value={active} onChange={setTab} items={[...chs.map((c) => ({ value: c.identifier, label: champLabel(c.type, c.category) })), { value: "programma", label: "Programma" }]} />
-        </div>
-      )}
       {ch && comps.data && (
         <RinkAltitude.Provider value={ev?.track.altitude ?? null}>
           <ChampionshipView key={ch.identifier} src={src} eventId={eventId} ch={ch} comps={comps.data} go={go} />
         </RinkAltitude.Provider>
       )}
-      {!ch && byDay.map(([day, list]) => (
-        <Card key={day}>
-          <h2 className="mb-2 text-sm font-semibold capitalize text-ink-2">{day}</h2>
-          <ul className="grid gap-1">
-            {list.map((c) => {
-              const done = c.isOfficial && !c.isLive;
-              return (
-                <li key={c.scheduleNumber}>
-                  <button
-                    onClick={() => go(`/${src}/${eventId}/${c.scheduleNumber}`)}
-                    className={cn("grid w-full grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2", c.isLive && "bg-good/10")}
-                  >
-                    <span className="tabular text-sm text-ink-2">{new Date(c.start).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}</span>
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{c.title}</span>
-                      <span className="block text-xs text-ink-2">{typeLabel[c.type] ?? c.type} · {catLabel(c.category)}{c.division === "B" ? " · B-divisie" : ""}</span>
-                    </span>
-                    {c.isLive ? <Pill tone="live">Live</Pill> : done ? <Pill>Uitslag</Pill> : <span className="text-xs text-ink-2">gepland</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
+      {!ch && byDay.length > 0 && (
+        <div className="grid items-start gap-4 lg:grid-cols-2 min-[1700px]:grid-cols-3">
+          {byDay.map(([day, list]) => <Card key={day}><h2 className="mb-2 text-base font-bold first-letter:uppercase">{day}</h2><Program list={list} go={(nr) => go(`/${src}/${eventId}/${nr}`)} /></Card>)}
+        </div>
+      )}
+    </Page>
+  );
+}
+
+const dates = (e: IsuEvent) => {
+  const f = (d: string) => new Date(d).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" });
+  return e.start === e.end ? f(e.start) : `${new Date(e.start).toLocaleDateString("nl-NL", { day: "numeric", ...(e.start.slice(0, 7) !== e.end.slice(0, 7) && { month: "long" as const }) })} t/m ${f(e.end)}`;
+};
+
+/** Onderdelen op volgorde van aanvang, met de stand van zaken. */
+function Program({ list, go, current }: { list: IsuCompetition[]; go: (nr: number) => void; current?: number }) {
+  return (
+    <ul className="-mx-2 grid gap-0.5">
+      {list.map((c) => (
+        <li key={c.scheduleNumber}>
+          <button onClick={() => go(c.scheduleNumber)} aria-current={c.scheduleNumber === current ? "page" : undefined}
+            className={cn("grid w-full grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2", c.isLive && "bg-good/10", c.scheduleNumber === current && "bg-surface-2 font-semibold")}>
+            <span className="tabular text-sm text-ink-2">{new Date(c.start).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}</span>
+            <span className="min-w-0"><span className="block truncate text-sm">{c.title}</span>{c.division === "B" && <span className="block text-xs font-normal text-ink-2">B-divisie</span>}</span>
+            {c.isLive ? <Pill tone="live">Live</Pill> : <span className="text-xs font-normal text-ink-2">{c.isOfficial ? "uitslag" : "gepland"}</span>}
+          </button>
+        </li>
       ))}
-      <p className="text-xs text-ink-2">Bron: {SRC[src].credit}. Tijden in je lokale tijdzone.</p>
-    </div>
+    </ul>
   );
 }
 
@@ -133,26 +132,30 @@ export function IsuCompetitionView({ src, eventId, nr, go }: { src: Src; eventId
   const { follow, followList, toggle: onToggleFollow } = useScopedFollow(`${src}:${eventId}:${comp?.category ?? ""}`);
   const [view, setView] = useState<View>("live");
 
+  const sameDay = (comps.data ?? []).filter((c) => comp && new Date(c.start).toDateString() === new Date(comp.start).toDateString());
+  const programme = sameDay.length > 1 && <RailBlock title="Programma" right={new Date(comp!.start).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" })}><Program list={sameDay} current={nr} go={(n) => go(`/${src}/${eventId}/${n}`)} /></RailBlock>;
+
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={() => go(`/${src}/${eventId}`)}><ArrowLeft className="size-4" />Toernooi</Button>
-        {live ? <Pill tone="live">Live · ververst elke 3 s</Pill> : comp?.isOfficial ? <Pill>Officiële uitslag</Pill> : null}
-      </div>
-      <div>
-        <h1 className="text-2xl font-bold">{comp?.title ?? "…"}</h1>
-        {ev && <p className="text-ink-2">{ev.name} · {ev.track.city}</p>}
-      </div>
+    <Page
+      title={comp?.title ?? "Onderdeel laden…"}
+      meta={<>
+        <button onClick={() => go(`/${src}/${eventId}`)} className="inline-flex min-h-8 items-center gap-1.5 underline decoration-line underline-offset-4 hover:text-ink"><ArrowLeft className="size-4" />{ev?.name ?? "Toernooi"}</button>
+        {comp && <span>{catLabel(comp.category)}{ev && `, ${ev.track.city}`}</span>}
+        {live ? <Pill tone="live">Live, elke 3 s</Pill> : comp?.isOfficial ? <Pill>Officiële uitslag</Pill> : null}
+      </>}
+      foot={<>Bron: {SRC[src].credit}.</>}
+    >
       {res.error && <Card className="text-sm text-bad">Uitslag ophalen mislukt: {res.error}</Card>}
       {comp && res.data && (res.data.length === 0 ? (
         <Card className="text-sm text-ink-2"><Radio className="mr-1 inline size-4" />Nog geen deelnemers of tijden. {live ? "Wacht op de start…" : ""}</Card>
       ) : comp.type === "MS" && ev ? (
         <MassStart ev={ev} comp={comp} results={res.data} live={live} view={view} setView={setView} follow={follow} followList={followList} onToggleFollow={onToggleFollow} />
       ) : (
-        <Suspense fallback={<Card>Laden…</Card>}><IndividualView comp={comp} results={res.data} pbs={pbs.data} follow={follow} onToggleFollow={onToggleFollow} /></Suspense>
+        <WithRail rail={programme}>
+          {(inline) => <div className="grid grid-cols-[minmax(0,1fr)] gap-4"><Suspense fallback={<Card>Laden…</Card>}><IndividualView comp={comp} results={res.data!} pbs={pbs.data} follow={follow} onToggleFollow={onToggleFollow} /></Suspense>{inline}</div>}
+        </WithRail>
       ))}
-      <p className="text-xs text-ink-2">Bron: {SRC[src].credit}.</p>
-    </div>
+    </Page>
   );
 }
 
@@ -172,9 +175,11 @@ function MassStart({ ev, comp, results, live, view, setView, follow, followList,
   return (
     <>
       <Tabs<View> value={view} onChange={setView} items={[{ value: "live", label: "Live" }, { value: "analyse", label: "Analyse" }, { value: "stand", label: "Stand" }]} />
-      {view === "live" ? <LiveView m={m} follow={follow} onToggleFollow={onToggleFollow} live={live} />
-        : view === "analyse" ? <Suspense fallback={<Card>Grafieken laden…</Card>}><AnalyseView m={m} followList={followList} teamLabel="Land" /></Suspense>
-        : <StandView m={m} follow={follow} onToggleFollow={onToggleFollow} />}
+      <WithRail rail={<LiveRail m={m} follow={follow} onToggleFollow={onToggleFollow} />}>
+        {(inline) => view === "live" ? <LiveView m={m} follow={follow} onToggleFollow={onToggleFollow} live={live} inline={inline} />
+          : view === "analyse" ? <Suspense fallback={<Card>Grafieken laden…</Card>}><AnalyseView m={m} followList={followList} teamLabel="Land" /></Suspense>
+          : <StandView m={m} follow={follow} onToggleFollow={onToggleFollow} />}
+      </WithRail>
     </>
   );
 }

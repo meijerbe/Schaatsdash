@@ -4,6 +4,7 @@ import type { RaceModel } from "@/lib/hooks";
 import type { GroupKind, RaceGroup } from "@/lib/derive";
 import { cn, fmtGap, fmtTime, kmh } from "@/lib/format";
 import { Card, CardTitle, Delta } from "./ui";
+import { RailBlock } from "./Shell";
 import { TrackView } from "./TrackView";
 
 export const GROUP_COLOR: Record<GroupKind, string> = {
@@ -27,46 +28,43 @@ interface Props {
   live?: boolean;
 }
 
-export function LiveView({ m, follow, onToggleFollow, live = true }: Props) {
-  const cur = m.current!;
+export function LiveView({ m, follow, onToggleFollow, live = true, inline }: Props & { inline?: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <RaceHero m={m} />
-        <div className="lg:hidden"><Followed m={m} follow={follow} onToggleFollow={onToggleFollow} /></div>
+        {inline}
         <TrackView m={m} follow={follow} live={live} />
-        <Card>
-          <CardTitle>Koerssituatie</CardTitle>
-          <GapStrip groups={m.groups} follow={follow} />
-        </Card>
-        <Card>
-          <CardTitle right={<span className="text-xs text-ink-2">tik op een rijder om te volgen</span>}>Groepen</CardTitle>
-          <div className="grid gap-2">
-            {m.groups.map((g) => (
-              <GroupRow key={g.id} g={g} follow={follow} onToggleFollow={onToggleFollow} posDelta={m.posDelta} />
-            ))}
-          </div>
-        </Card>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4">
-        <div className="hidden lg:block"><Followed m={m} follow={follow} onToggleFollow={onToggleFollow} /></div>
-        <Sprints m={m} follow={follow} />
-        <Movers m={m} />
-        <Card>
-          <CardTitle>Wedstrijdcijfers</CardTitle>
-          <dl className="grid grid-cols-2 gap-3 text-sm">
-            <Stat label="Gem. ronde" value={fmtTime(cur.stats.avgLap)} sub={kmhLabel(cur.stats.avgLap)} />
-            <Stat
-              label="Snelste ronde"
-              value={fmtTime(cur.stats.fastestLap?.time)}
-              sub={cur.stats.fastestLap ? `#${cur.stats.fastestLap.nr} ${nameOf(m, cur.stats.fastestLap.nr)} · r${cur.stats.fastestLap.lap ?? "?"}` : undefined}
-            />
-            <Stat label="Gestart" value={String(cur.stats.started ?? cur.standings.length)} />
-            <Stat label="Actief" value={String(cur.stats.active ?? "–")} />
-          </dl>
-        </Card>
-      </div>
+      <Card>
+        <CardTitle right={<span className="text-xs text-ink-2">Tik op een rijder om te volgen</span>}>Koerssituatie</CardTitle>
+        <GapStrip groups={m.groups} follow={follow} />
+        <div className="mt-3 grid gap-2">
+          {m.groups.map((g) => <GroupRow key={g.id} g={g} follow={follow} onToggleFollow={onToggleFollow} posDelta={m.posDelta} />)}
+        </div>
+      </Card>
     </div>
+  );
+}
+
+/** Zijkolom van een marathon of massastart: gevolgde rijders, sprints, verschuivingen en cijfers. */
+export function LiveRail({ m, follow, onToggleFollow }: Omit<Props, "live">) {
+  const cur = m.current!;
+  return (
+    <>
+      <Followed m={m} follow={follow} onToggleFollow={onToggleFollow} />
+      <Sprints m={m} follow={follow} />
+      <Movers m={m} />
+      <RailBlock title="Wedstrijdcijfers">
+        <dl className="grid grid-cols-2 gap-3 text-sm">
+          <Stat label="Gemiddelde ronde" value={fmtTime(cur.stats.avgLap)} sub={kmhLabel(cur.stats.avgLap)} />
+          <Stat label="Snelste ronde" value={fmtTime(cur.stats.fastestLap?.time)}
+            sub={cur.stats.fastestLap ? `${nameOf(m, cur.stats.fastestLap.nr)}, ronde ${cur.stats.fastestLap.lap ?? "?"}` : undefined} />
+          <Stat label="Gestart" value={String(cur.stats.started ?? cur.standings.length)} />
+          <Stat label="Actief" value={String(cur.stats.active ?? "–")} />
+        </dl>
+      </RailBlock>
+    </>
   );
 }
 
@@ -96,7 +94,7 @@ function RaceHero({ m }: { m: RaceModel }) {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-sm text-ink-2">Nog te gaan</div>
-          <div className="tabular text-7xl font-bold leading-none tracking-tight sm:text-8xl">
+          <div className="tabular text-7xl font-bold leading-none @xl:text-8xl">
             {r.lapsToGo ?? "–"}
             <span className="ml-2 text-2xl font-medium text-ink-2">/ {total || "?"} ronden</span>
           </div>
@@ -218,15 +216,14 @@ function GroupRow({ g, follow, onToggleFollow, posDelta }: {
 function Followed({ m, follow, onToggleFollow }: Props) {
   const rows = m.current!.standings.filter((s) => follow.has(s.nr));
   return (
-    <Card>
-      <CardTitle>Gevolgde rijders</CardTitle>
+    <RailBlock title="Gevolgde rijders">
       {!rows.length && <p className="text-sm text-ink-2">Nog niemand. Tik op een naam in de groepen of zet een ster in de stand.</p>}
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-2">
         {rows.map((r) => {
           const g = m.groupOf.get(r.nr);
           return (
-            <li key={`${r.nr}-${r.laps}`} className="flash flex items-center gap-3 rounded-xl border border-line p-3">
-              <div className="tabular w-12 text-center text-3xl font-bold">{r.pos}</div>
+            <li key={`${r.nr}-${r.laps}`} className="flash flex items-center gap-3 rounded-lg bg-surface p-2.5">
+              <div className="tabular w-9 text-center text-2xl font-bold">{r.pos}</div>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{r.name}</div>
                 <div className="flex items-center gap-2 text-xs text-ink-2">
@@ -246,7 +243,7 @@ function Followed({ m, follow, onToggleFollow }: Props) {
           );
         })}
       </ul>
-    </Card>
+    </RailBlock>
   );
 }
 
@@ -258,8 +255,7 @@ function Movers({ m }: { m: RaceModel }) {
     .sort((a, b) => Math.abs(b.d) - Math.abs(a.d))
     .slice(0, 6);
   return (
-    <Card>
-      <CardTitle>Grootste verschuivingen</CardTitle>
+    <RailBlock title="Grootste verschuivingen">
       {!rows.length && <p className="text-sm text-ink-2">Geen positiewissels sinds vorige update.</p>}
       <ul className="grid gap-1 text-sm">
         {rows.map(({ s, d }) => (
@@ -269,7 +265,7 @@ function Movers({ m }: { m: RaceModel }) {
           </li>
         ))}
       </ul>
-    </Card>
+    </RailBlock>
   );
 }
 
@@ -282,8 +278,7 @@ function Sprints({ m, follow }: { m: RaceModel; follow: Set<number> }) {
   if (!rows.length) return null;
   const max = rows[0].points ?? 1;
   return (
-    <Card>
-      <CardTitle>Sprintpunten</CardTitle>
+    <RailBlock title="Sprintpunten">
       <ul className="grid gap-1.5 text-sm">
         {rows.map((s) => (
           <li key={s.nr} className="grid grid-cols-[minmax(0,9rem)_1fr_2rem] items-center gap-2">
@@ -293,6 +288,6 @@ function Sprints({ m, follow }: { m: RaceModel; follow: Set<number> }) {
           </li>
         ))}
       </ul>
-    </Card>
+    </RailBlock>
   );
 }

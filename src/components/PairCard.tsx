@@ -1,16 +1,19 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { isDone, type Stage } from "@/lib/allround";
+import { isDone, type Stage, type ToRide } from "@/lib/allround";
 import { briefs, headToHead, initials, liveFacts, pairOf, stageFacts, type Brief, type Fact } from "@/lib/facts";
 import type { Src } from "@/lib/isu";
 import { usePaces } from "@/lib/prpace";
 import type { OddsState } from "@/lib/useOdds";
 import { cn, fmtTime } from "@/lib/format";
 import { Button, Card, CardTitle, Pill, Tabs } from "./ui";
-import { laneLabel, short } from "./ChampionshipView";
+import { laneLabel, short, signed } from "./ChampionshipView";
+
+/** Wie er nu rijdt, met de naam van de klassementsleider om tegen af te zetten */
+export interface Riding { list: ToRide[]; lead: string | null }
 
 /** Rit voor rit: achtergrond vooraf en weetjes achteraf, in de stijl van een commentatorscherm. */
-export function PairCard({ src, stages, k, finished, pbs, chance }: { src: Src; stages: Stage[]; k: number; finished: boolean; pbs: Map<number, Map<number, number>>; chance: OddsState }) {
+export function PairCard({ src, stages, k, finished, pbs, chance, riding }: { src: Src; stages: Stage[]; k: number; finished: boolean; pbs: Map<number, Map<number, number>>; chance: OddsState; riding: Riding }) {
   // null = automatisch: volg de rit op het ijs of de volgende rit
   const [pick, setPick] = useState<{ stage: number; pair: number | null } | null>(null);
   const listed = stages.flatMap((s, i) => (s.results.some((r) => r.startNumber != null) ? [i] : []));
@@ -52,15 +55,15 @@ export function PairCard({ src, stages, k, finished, pbs, chance }: { src: Src; 
         {pick && !finished && <Button className="h-9 text-accent" onClick={() => setPick(null)}>Volg live</Button>}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {riders.map((r) => <Rider key={r.nr} r={r} s={s} k={cur} facts={facts.filter((f) => f.nr === r.nr).slice(0, 5)} />)}
+      <div className={cn("grid gap-3", riders.length > 1 && "@lg:grid-cols-2")}>
+        {riders.map((r) => <Rider key={r.nr} r={r} s={s} k={cur} solo={riders.length === 1} ride={cur === k ? riding : null} facts={facts.filter((f) => f.nr === r.nr).slice(0, 5)} />)}
       </div>
       {riders.length === 2 && <Versus stages={stages} k={cur} a={riders[0]} b={riders[1]} open={state !== "klaar"} />}
 
       {feed.length > 0 && (
         <div className="mt-5 border-t border-line pt-4">
           <h3 className="mb-2 text-sm font-semibold">Opvallend op de {short(s.name)}</h3>
-          <ul className="grid gap-x-6 gap-y-1.5 text-sm lg:grid-cols-2">
+          <ul className="grid gap-x-6 gap-y-1.5 text-sm @2xl:grid-cols-2">
             {feed.map((f) => (
               <li key={`${f.nr}-${f.text}`}>
                 <button className="w-full rounded-lg px-2 py-1 text-left hover:bg-surface-2" onClick={() => go(f.pair)}>
@@ -75,8 +78,9 @@ export function PairCard({ src, stages, k, finished, pbs, chance }: { src: Src; 
   );
 }
 
-function Rider({ r, s, k, facts }: { r: Brief; s: Stage; k: number; facts: Fact[] }) {
+function Rider({ r, s, k, facts, solo, ride }: { r: Brief; s: Stage; k: number; facts: Fact[]; solo: boolean; ride: Riding | null }) {
   const done = isDone(r.res), live = !done && r.res.laps.length > 0 ? liveFacts(s, r.res, r.pace) : [];
+  const now = ride?.list.find((x) => x.nr === r.nr), laps = s.comp?.distance.lapCount ?? 0;
   const race = r.pace?.race, f = r.pace?.factor;
   const lines: [string, React.ReactNode][] = [];
   if (k > 0) lines.push(["Voor deze afstand", r.pos == null ? "niet in het klassement" : r.pos === 1 ? "1e in het klassement" : `${r.pos}e, ${fmtTime(r.gap!, 2)} s achter`]);
@@ -86,16 +90,25 @@ function Rider({ r, s, k, facts }: { r: Brief; s: Stage; k: number; facts: Fact[
   if (r.form != null) lines.push(["Vorm dit toernooi", <span key="f" className={r.form < 0 ? "font-semibold text-good" : ""}>{Math.abs(r.form * 100).toFixed(1)}% {r.form < 0 ? "sneller" : "langzamer"} dan PR (omgerekend)</span>]);
   if (r.win != null) lines.push([done ? "Winkans vooraf" : "Winkans", r.win > 0 && r.win < 0.01 ? "<1%" : r.win < 1 && r.win > 0.99 ? ">99%" : `${Math.round(r.win * 100)}%`]);
   return (
-    <div className="rounded-xl bg-surface-2 p-3">
-      <div className="flex items-baseline gap-2"><span className="min-w-0 truncate text-lg font-bold">{r.name}</span><span className="ml-auto shrink-0 text-xs text-ink-2">{laneLabel(r.lane)}</span></div>
-      {done && <div className="tabular mt-0.5 text-2xl font-bold">{r.res.time && fmtTime(Math.floor(timeOf(r) * 100 + 1e-6) / 100, 2)}{r.res.rank != null && <span className="ml-2 text-sm font-normal text-ink-2">{r.res.rank}e op deze afstand</span>}</div>}
+    <div className="relative rounded-lg bg-surface-2 p-3 pl-6">
+      <span aria-hidden className="absolute inset-y-3 left-2.5 w-1.5 rounded-full ring-1 ring-ink-2/40" style={{ background: r.lane === "I" ? "var(--lane-in)" : r.lane === "O" ? "var(--lane-out)" : "transparent" }} />
+      <div className="flex items-baseline gap-2"><span className="min-w-0 truncate text-xl font-bold [font-stretch:88%]">{r.name}</span><span className="ml-auto shrink-0 text-xs text-ink-2">{laneLabel(r.lane)}</span></div>
+      {now && (
+        <div className="tabular mt-0.5 flex flex-wrap items-baseline gap-x-3">
+          <span className="text-4xl font-bold">{fmtTime(now.passage, 2)}</span>
+          <span className="text-sm text-ink-2">ronde {now.lap} van {laps}</span>
+          {now.virtual != null && ride?.lead && <p className="w-full text-sm"><b className={now.virtual <= 0 ? "text-good" : ""}>{signed(now.virtual)} s</b> <span className="text-ink-2">in het klassement t.o.v. {initials(ride.lead)} op dit punt</span></p>}
+          {now.needLead != null && now.passage != null && laps > now.lap && <p className="w-full text-sm text-ink-2">Voor de leiding nog {laps - now.lap}× <b className="text-ink">{((now.needLead - now.passage) / (laps - now.lap)).toFixed(1)}</b></p>}
+        </div>
+      )}
+      {done && <div className="tabular mt-0.5 text-4xl font-bold">{r.res.time && fmtTime(Math.floor(timeOf(r) * 100 + 1e-6) / 100, 2)}{r.res.rank != null && <span className="ml-2 text-sm font-normal text-ink-2">{r.res.rank}e op deze afstand</span>}</div>}
       {(live.length > 0 || facts.length > 0) && (
         <ul className="tabular mt-2 grid gap-1 text-sm">
           {live.map((t) => <li key={t} className="border-l-2 border-good pl-2">{t}</li>)}
           {facts.map((x) => <li key={x.text} className={cn("border-l-2 pl-2", x.w >= 7 ? "border-accent" : "border-line")}>{x.text}</li>)}
         </ul>
       )}
-      <dl className="tabular mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+      <dl className={cn("tabular mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm", solo && "@2xl:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] @2xl:gap-x-6")}>
         {lines.map(([a, b]) => <div key={a} className="contents"><dt className="text-ink-2">{a}</dt><dd className="text-right">{b}</dd></div>)}
       </dl>
     </div>

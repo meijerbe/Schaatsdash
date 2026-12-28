@@ -29,6 +29,17 @@ export function useTheme() {
   return { theme, toggle: () => setTheme(theme === "dark" ? "light" : "dark") };
 }
 
+/** Volgt een mediaquery, bv. "(min-width: 1280px)" */
+export function useMedia(query: string) {
+  const [on, setOn] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query), f = () => setOn(m.matches);
+    f(); m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, [query]);
+  return on;
+}
+
 /** Gevolgde rijders (startnummers), per browser bewaard. */
 export function useFollow() {
   const [list, setList] = useStored<number[]>("sd-follow", []);

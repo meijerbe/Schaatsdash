@@ -92,7 +92,7 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
 
   const W = STRAIGHT + 2 * R + 70, H = 2 * R + 34;
   /** Tekstmaat in schermpixels, onafhankelijk van de schaal van de tekening */
-  const fs = (p: number) => p / (px / W);
+  const fs = (p: number) => p / ((px || W) / W);
   const finishA = pointAt(0, -5), finishB = pointAt(0, 5);
   const leader = cur.standings[0];
 

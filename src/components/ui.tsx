@@ -4,13 +4,13 @@ import { cn } from "@/lib/format";
 /** Kleine set bouwstenen in shadcn/ui-stijl (Tailwind, geen runtime-afhankelijkheden). */
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <section className={cn("rounded-2xl border border-line bg-surface p-4", className)}>{children}</section>;
+  return <section className={cn("@container min-w-0 rounded-xl border border-line bg-surface p-4", className)}>{children}</section>;
 }
 
 export function CardTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-2">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-2">{children}</h2>
+      <h2 className="text-base font-bold">{children}</h2>
       {right}
     </div>
   );
@@ -23,9 +23,9 @@ export function Button({
     <button
       {...p}
       className={cn(
-        "inline-flex h-10 items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium transition",
+        "inline-flex h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium transition",
         "disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent",
-        variant === "solid" && "bg-accent text-white hover:brightness-110",
+        variant === "solid" && "bg-accent text-on-accent hover:brightness-110",
         variant === "outline" && "border border-line hover:bg-surface-2",
         variant === "ghost" && "hover:bg-surface-2",
         className,
@@ -38,7 +38,7 @@ export function Tabs<T extends string>({
   value, onChange, items,
 }: { value: T; onChange: (v: T) => void; items: { value: T; label: string }[] }) {
   return (
-    <div role="tablist" className="inline-flex w-fit rounded-xl bg-surface-2 p-1">
+    <div role="tablist" className="inline-flex w-fit rounded-lg border border-line bg-surface-2 p-0.5">
       {items.map((it) => (
         <button
           key={it.value}
@@ -46,8 +46,8 @@ export function Tabs<T extends string>({
           aria-selected={value === it.value}
           onClick={() => onChange(it.value)}
           className={cn(
-            "h-9 whitespace-nowrap rounded-lg px-3 text-sm font-medium transition sm:px-4",
-            value === it.value ? "bg-surface text-ink shadow-sm" : "text-ink-2 hover:text-ink",
+            "h-9 whitespace-nowrap rounded-md px-3 text-sm font-medium transition sm:px-4",
+            value === it.value ? "bg-ink text-surface" : "text-ink-2 hover:text-ink",
           )}
         >
           {it.label}
@@ -80,5 +80,15 @@ export function Delta({ value }: { value: number | null | undefined }) {
     <span className={cn("tabular font-semibold", up ? "text-good" : "text-bad")} aria-label={`${up ? "stijgt" : "zakt"} ${Math.abs(value)}`}>
       {up ? "▲" : "▼"}{Math.abs(value)}
     </span>
+  );
+}
+
+/** Uitleg bij een grafiek of tabel; standaard dicht zodat de cijfers de ruimte krijgen. */
+export function Note({ children, label = "Uitleg", className }: { children: ReactNode; label?: string; className?: string }) {
+  return (
+    <details className={cn("note mt-3 text-xs text-ink-2", className)}>
+      <summary>{label}</summary>
+      <div className="mt-1.5 max-w-[75ch] leading-relaxed">{children}</div>
+    </details>
   );
 }

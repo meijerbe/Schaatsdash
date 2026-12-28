@@ -3,6 +3,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import type { Pace } from "@/lib/prpace";
 import { cn, fmtTime } from "@/lib/format";
 import { signed } from "./ChampionshipView";
+import { Note } from "./ui";
 
 const axis = { stroke: "var(--text-2)", fontSize: 12, tickLine: false, axisLine: false } as const;
 const laps = (p: (number | null)[]) => p.map((x, i) => (i && x != null && p[i - 1] != null ? x - p[i - 1]! : null));
@@ -33,7 +34,7 @@ export function LapProfile({ riders, lapCount, adj }: { riders: { nr: number; na
   const d = (l: number) => p.diff.find((x) => x.lap === l)?.d;
   const parts = [["Opening", d(1)], [`Ronde 2 t/m ${half}`, d(half) != null && d(1) != null ? d(half)! - d(1)! : null], [`Ronde ${half + 1} t/m ${lapCount}`, d(lapCount) != null && d(half) != null ? d(lapCount)! - d(half)! : null]] as const;
   return (
-    <div className="mt-6 border-t border-line pt-4">
+    <div className="border-t border-line pt-4 @5xl:border-t-0 @5xl:pt-0">
       <h3 className="mb-2 text-sm font-semibold">Raceopbouw · {r.name}</h3>
       {riders.length > 1 && (
         <div className="mb-2 flex gap-1.5 overflow-x-auto pb-1">
@@ -67,11 +68,11 @@ export function LapProfile({ riders, lapCount, adj }: { riders: { nr: number; na
       <div className="tabular mt-3 grid grid-cols-3 gap-2 text-sm">
         {parts.map(([name, v]) => <div key={name} className="rounded-xl bg-surface-2 px-3 py-2"><span className="block text-xs text-ink-2">{name}</span><b className={v != null && v < 0 ? "text-good" : ""}>{v == null ? "–" : signed(v)}</b></div>)}
       </div>
-      <p className="mt-2 text-xs text-ink-2">
+      <Note>
         Tijd per volle ronde, hoger = sneller. De drie vakken tonen waar het verschil met {p.real ? pbName.replace("PR-race", "de PR-race") : "het geschatte schema"} ontstaat.
         {peer && ` Vergelijkbare rijders staan op dezelfde eindtijd (${fmtTime(total, 1)}), dus je ziet alleen hoe zij die tijd zouden opbouwen.`}
         {!pb && " De ronden van de PR-race zijn niet gevonden."}
-      </p>
+      </Note>
     </div>
   );
 }

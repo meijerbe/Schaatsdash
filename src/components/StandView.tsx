@@ -99,7 +99,7 @@ export function StandView({ m, follow, onToggleFollow }: {
       </div>
       <div className="overflow-x-auto">
         <table className="tabular w-full text-sm">
-          <thead className="sticky top-0 bg-surface text-left text-xs uppercase text-ink-2">
+          <thead className="sticky top-0 bg-surface text-left text-xs text-ink-2">
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id}>
                 {hg.headers.map((h) => (

@@ -1,122 +1,81 @@
-import { useEffect, useMemo, useState } from "react";
-import { CalendarDays } from "lucide-react";
-import { listEvents, SRC, TAG_LABEL, type IsuEvent, type Src } from "@/lib/isu";
-import { fetchTracks } from "@/lib/livemarathon";
+import { useState } from "react";
+import { SRC } from "@/lib/isu";
+import { useAgenda, type Item } from "@/lib/agenda";
 import { cn } from "@/lib/format";
-import { Card, CardTitle, Pill } from "./ui";
+import { Card, Tabs } from "./ui";
+import { Page, RailBlock, WithRail } from "./Shell";
 
-interface Item {
-  key: string;
-  kind: "marathon" | Src;
-  start: Date;
-  end: Date;
-  title: string;
-  where: string;
-  tags: string[];
-  href: string;
-}
+type Kind = "alles" | "langebaan" | "marathon";
+const span = (i: Item) => {
+  const f = (d: Date, m = true) => d.toLocaleDateString("nl-NL", m ? { day: "numeric", month: "short" } : { day: "numeric" });
+  if (i.kind === "marathon" || i.start.toDateString() === i.last.toDateString()) return f(i.start);
+  return `${f(i.start, i.start.getMonth() !== i.last.getMonth())}–${f(i.last)}`;
+};
 
-type Tracks = Awaited<ReturnType<typeof fetchTracks>>;
-
-async function loadTracks(): Promise<Tracks> {
-  // Rechtstreeks via websocket; anders via de API-route
-  try {
-    return await fetchTracks(6000, import.meta.env.VITE_LM_WS_URL || undefined);
-  } catch {
-    const r = await fetch("/api/race?tracks=1");
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return r.json();
-  }
-}
-
-const DAY = 86_400_000;
-const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-
-/**
- * Kalender: KNSB-marathons (livemarathon, per baan de ingeplande of laatste wedstrijd) en
- * ISU-evenementen (wereldbeker, EK, WK, junioren) en KNSB-langebaan (NK's). Komend + afgelopen twee weken.
- */
+/** Kalender: marathons (per baan de ingeplande of laatste wedstrijd), ISU-toernooien en KNSB-langebaan. */
 export function CalendarView({ go }: { go: (hash: string) => void }) {
-  const [isu, setIsu] = useState<IsuEvent[] | null>(null);
-  const [knsb, setKnsb] = useState<IsuEvent[] | null>(null);
-  const [tracks, setTracks] = useState<Tracks | null>(null);
-  const [err, setErr] = useState<string[]>([]);
-
-  useEffect(() => {
-    listEvents("isu").then(setIsu, (e: Error) => setErr((x) => [...x, `ISU: ${e.message}`]));
-    listEvents("knsb").then(setKnsb, (e: Error) => setErr((x) => [...x, `KNSB: ${e.message}`]));
-    loadTracks().then(setTracks, (e: Error) => setErr((x) => [...x, `Marathon: ${e.message}`]));
-  }, []);
-
-  const items = useMemo<Item[]>(() => {
-    const out: Item[] = [];
-    for (const [src, e] of [...(isu ?? []).map((e) => ["isu", e] as const), ...(knsb ?? []).map((e) => ["knsb", e] as const)]) {
-      if (e.isCancelled) continue;
-      out.push({
-        key: `${src}-${e.isuId}`, kind: src, start: new Date(e.start), end: new Date(new Date(e.end).getTime() + DAY - 1),
-        title: e.name, where: `${e.track.city} (${e.track.country})`,
-        tags: e.tags.filter((t) => TAG_LABEL[t] && t !== "senior").map((t) => TAG_LABEL[t]),
-        href: `/${src}/${e.isuId}`,
-      });
-    }
-    for (const t of tracks ?? []) {
-      if (!t.date) continue;
-      const d = new Date(t.date);
-      out.push({
-        key: `lm-${t.id}`, kind: "marathon", start: d, end: new Date(d.getTime() + 3 * 3600_000),
-        title: t.name ?? t.id, where: t.id, tags: t.category ? [t.category] : [], href: `/${encodeURIComponent(t.id)}`,
-      });
-    }
-    return out.sort((a, b) => a.start.getTime() - b.start.getTime());
-  }, [isu, knsb, tracks]);
-
-  const today = startOfToday().getTime();
-  const now = Date.now();
-  const live = items.filter((i) => i.start.getTime() <= now && i.end.getTime() >= now);
-  const upcoming = items.filter((i) => i.start.getTime() > now).slice(0, 25);
-  const recent = items.filter((i) => i.end.getTime() < now && i.end.getTime() > today - 14 * DAY).reverse();
+  const { live, upcoming, recent, errors, loading } = useAgenda();
+  const [kind, setKind] = useState<Kind>("alles");
+  const pick = (l: Item[]) => l.filter((i) => kind === "alles" || (kind === "marathon") === (i.kind === "marathon"));
+  const now = pick(live), past = pick(recent);
+  const months = new Map<string, Item[]>();
+  for (const i of pick(upcoming).slice(0, 40)) {
+    const m = i.start.toLocaleDateString("nl-NL", { month: "long", year: "numeric" });
+    months.set(m, [...(months.get(m) ?? []), i]);
+  }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      {err.length > 0 && <Card className="text-sm text-bad lg:col-span-2">{err.join(" · ")}</Card>}
-      <Card className="lg:row-span-2">
-        <CardTitle right={<CalendarDays className="size-4 text-ink-2" />}>Komende wedstrijden</CardTitle>
-        {!isu && !knsb && !tracks && <p className="text-sm text-ink-2">Laden…</p>}
-        {live.length > 0 && (
-          <>
-            <h3 className="mb-1 text-xs font-semibold uppercase text-good">Nu bezig</h3>
-            <List items={live} go={go} live />
-          </>
+    <Page
+      title="Kalender"
+      actions={<Tabs<Kind> value={kind} onChange={setKind} items={[{ value: "alles", label: "Alles" }, { value: "langebaan", label: "Langebaan" }, { value: "marathon", label: "Marathon" }]} />}
+      foot="Marathons staan er pas in als livemarathon.schaatsen.nl ze heeft klaargezet, vaak kort vooraf. Langebaan komt uit de seizoenskalenders van ISU en KNSB."
+    >
+      {errors.length > 0 && <Card className="text-sm text-bad">Niet alles kon worden opgehaald. {errors.join(". ")}</Card>}
+      <WithRail rail={<RailBlock title="Afgelopen twee weken">{past.length ? <List items={past} go={go} compact /> : <p className="text-sm text-ink-2">{loading ? "Laden…" : "Geen wedstrijden."}</p>}</RailBlock>}>
+        {(inline) => (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+            {now.length > 0 && (
+              <section>
+                <h2 className="mb-2 text-base font-bold">Nu bezig</h2>
+                <div className="grid gap-3 @2xl:grid-cols-2 @6xl:grid-cols-3">
+                  {now.map((i) => (
+                    <button key={i.key} onClick={() => go(i.href)} className="rounded-xl bg-side p-5 text-left text-white hover:brightness-125">
+                      <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#6fe08d]"><span className="size-2.5 rounded-full bg-[#46d06c]" />Live</span>
+                      <span className="mt-3 block text-2xl font-bold leading-tight [font-stretch:88%]">{i.title}</span>
+                      <span className="mt-1 block text-sm text-white/75">{i.where}, {span(i)}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+            {loading && <p className="text-sm text-ink-2">Kalender laden…</p>}
+            {!loading && !months.size && <p className="text-sm text-ink-2">Geen komende wedstrijden in deze selectie.</p>}
+            <div className="grid items-start gap-x-6 gap-y-6 @3xl:grid-cols-2">
+              {[...months].map(([m, l]) => <section key={m} className="min-w-0"><h2 className="mb-1 text-base font-bold first-letter:uppercase">{m}</h2><List items={l} go={go} /></section>)}
+            </div>
+            {inline}
+          </div>
         )}
-        <List items={upcoming} go={go} />
-        <p className="mt-3 text-xs text-ink-2">
-          Marathons: per baan alleen de wedstrijd die livemarathon.schaatsen.nl al heeft klaargezet (vaak pas kort vooraf).
-          ISU en KNSB-langebaan: seizoenskalender van hun live-uitslagen.
-        </p>
-      </Card>
-      <Card>
-        <CardTitle>Afgelopen twee weken</CardTitle>
-        {recent.length ? <List items={recent} go={go} /> : <p className="text-sm text-ink-2">Geen.</p>}
-      </Card>
-    </div>
+      </WithRail>
+    </Page>
   );
 }
 
-function List({ items, go, live }: { items: Item[]; go: (h: string) => void; live?: boolean }) {
+function List({ items, go, compact }: { items: Item[]; go: (h: string) => void; compact?: boolean }) {
   return (
-    <ul className="mb-2 grid gap-1">
+    <ul className="-mx-2">
       {items.map((i) => (
-        <li key={i.key}>
-          <button onClick={() => go(i.href)} className={cn("grid w-full grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-surface-2", live && "bg-good/10")}>
-            <span className="tabular text-sm">
-              {i.start.toLocaleDateString("nl-NL", { day: "numeric", month: "short" })}
-              {i.kind === "marathon" && <span className="block text-xs text-ink-2">{i.start.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}</span>}
+        <li key={i.key} className="border-t border-line first:border-t-0">
+          <button onClick={() => go(i.href)} className={cn("grid w-full items-baseline gap-3 rounded-lg px-2 py-2 text-left hover:bg-surface", compact ? "grid-cols-[4rem_minmax(0,1fr)] text-sm" : "grid-cols-[6rem_minmax(0,1fr)_auto]")}>
+            <span className="tabular text-sm text-ink-2">
+              {span(i)}
+              {i.kind === "marathon" && !compact && <span className="block text-xs">{i.start.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}</span>}
             </span>
             <span className="min-w-0">
               <span className="block truncate font-medium">{i.title}</span>
-              <span className="block truncate text-xs text-ink-2">{i.where}{i.tags.length ? ` · ${i.tags.join(" · ")}` : ""}</span>
+              <span className="block truncate text-xs text-ink-2">{[i.where, ...i.tags].join(", ")}</span>
             </span>
-            {live ? <Pill tone="live">Live</Pill> : <Pill>{i.kind === "marathon" ? "Marathon" : SRC[i.kind].label}</Pill>}
+            {!compact && <span className="text-xs text-ink-2">{i.kind === "marathon" ? "Marathon" : SRC[i.kind].label}</span>}
           </button>
         </li>
       ))}

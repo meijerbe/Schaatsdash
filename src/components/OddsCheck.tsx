@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PARAMS, type OddsParams } from "@/lib/odds";
 import { calibration, fit, loadCases, replay, score, type Row } from "@/lib/oddsCheck";
+import { Page } from "./Shell";
 import { Button, Card, CardTitle } from "./ui";
 
 /** Toernooien vanaf deze datum zijn niet gebruikt om de parameters te schatten */
@@ -24,8 +25,7 @@ export function OddsCheck() {
     } catch (e) { setMsg(`Mislukt: ${(e as Error).message}`); }
   };
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <h1 className="text-2xl font-bold">Klopt de winkans?</h1>
+    <Page title="Klopt de winkans?">
       <Card>
         <p className="mb-3 text-sm text-ink-2">Speelt alle afgeronde allround- en sprinttoernooien sinds 2022 na en vergelijkt de kans met de uitslag. Haalt een paar honderd uitslagen op; duurt een paar minuten en kan niet op wedstrijddagen.</p>
         <Button variant="solid" onClick={run} disabled={msg != null && !msg.startsWith("Mislukt")}>Controle starten</Button>
@@ -36,7 +36,7 @@ export function OddsCheck() {
         <Card key={title}>
           <CardTitle>{title}</CardTitle>
           <p className="mb-3 text-sm text-ink-2">{new Set(rows.map((r) => r.c.id)).size} klassementen, {rows.length} momenten.</p>
-          <div className="grid gap-6 lg:grid-cols-3">
+          <div className="grid gap-6 @4xl:grid-cols-3">
             {(["win", "podium"] as const).map((w) => (
               <table key={w} className="tabular w-full text-sm">
                 <caption className="pb-1 text-left font-semibold">{w === "win" ? "Winst" : "Podium"}</caption>
@@ -52,6 +52,6 @@ export function OddsCheck() {
           </div>
         </Card>
       ))}
-    </div>
+    </Page>
   );
 }

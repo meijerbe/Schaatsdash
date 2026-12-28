@@ -10,6 +10,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.1",
     "@tanstack/react-table": "^8.21.3",
     "clsx": "^2.1.1",
     "dexie": "^4.4.7",

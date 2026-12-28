@@ -5,7 +5,7 @@ import { useSlots } from "@/lib/hooks";
 import type { Checkpoint } from "@/lib/odds";
 import type { OddsState } from "@/lib/useOdds";
 import { cn } from "@/lib/format";
-import { Card, CardTitle, Tabs } from "./ui";
+import { Card, CardTitle, Tabs, Note } from "./ui";
 import { short, surname } from "./ChampionshipView";
 
 const axis = { stroke: "var(--text-2)", fontSize: 12, tickLine: false, axisLine: false } as const;
@@ -34,7 +34,7 @@ export function OddsCard({ stages, odds: { x, list, done }, finished, follow }: 
   return (
     <Card>
       <CardTitle right={<Tabs<What> value={what} onChange={setWhat} items={[{ value: "win", label: "Winst" }, { value: "podium", label: "Podium" }]} />}>{finished ? "Verloop van de kansen" : "Winkans"}</CardTitle>
-      <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-6", !finished && list.length > 1 && "xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]")}>
+      <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-6", !finished && list.length > 1 && "@3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]")}>
         {!finished && (
           <div>
             <h3 className="mb-2 text-sm font-semibold">{where(now.at)}</h3>
@@ -81,10 +81,10 @@ export function OddsCard({ stages, odds: { x, list, done }, finished, follow }: 
           </div>
         ) : <p className="text-sm text-ink-2">Verloop berekenen…</p>)}
       </div>
-      <p className="mt-3 text-xs text-ink-2">
+      <Note>
         Bijgewerkt na elke afgeronde rit. De rest van het toernooi wordt 4000 keer nagespeeld met het PR (omgerekend naar deze baan), de vorm tot nu toe en gewone spreiding. Vóór de start is de kans een grove schatting; na de eerste afstand wordt hij bruikbaar.{" "}
         <a href="#/winkans-check" className="underline hover:text-ink">Hoe goed klopt dit?</a>
-      </p>
+      </Note>
     </Card>
   );
 }
