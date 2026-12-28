@@ -162,3 +162,11 @@ weggelaten): gemiddeld 1,4 s ernaast per doorkomst, tegen 2,2 s bij één gemidd
 het gemiddelde voor senioren uit "Race factors affecting performance times in elite long-track speed skating" (VU). Het blijft een
 gemiddelde; het echte PR staat er altijd bij. **Raceopbouw** (`LapProfile.tsx`) zet rondetijden van vandaag naast de PR-race en naast
 vergelijkbare rijders (de 7 dichtstbijzijnde PR/eindtijden, geschaald naar dezelfde eindtijd).
+
+### Winkans (`src/lib/odds.ts`, `OddsCard.tsx`, controle op `#/winkans-check`)
+
+- ln(tijd / PR omgerekend naar deze baan) = gemiddelde + effect van de afstand vandaag + vorm van de rijder + toeval, alles normaal verdeeld.
+  Gereden tijden werken exact door in de verwachting voor de rest; daarna 4000 simulaties met vaste seed. 1% kans per rit op uitval.
+- Parameters: maximale aannemelijkheid op 24 klassementen uit 2022-2025. Getoetst op 10 klassementen uit 2026 (controlepagina rekent dit na).
+- Beperkingen: bij oude toernooien is de baan van een sindsdien verbeterd PR onbekend (tussenhoogte met extra marge). De selectie voor de
+  slotafstand telt pas mee zodra de startlijst er is. Een rit die nog bezig is telt niet mee.

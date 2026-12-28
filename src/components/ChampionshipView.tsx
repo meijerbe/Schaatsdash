@@ -6,6 +6,7 @@ import { useScopedFollow } from "@/lib/hooks";
 import { cn, fmtTime } from "@/lib/format";
 import { Card, CardTitle, Pill, Tabs } from "./ui";
 
+const OddsCard = lazy(() => import("./OddsCard").then((x) => ({ default: x.OddsCard })));
 const LiveCharts = lazy(() => import("./LiveCharts").then((x) => ({ default: x.LiveCharts })));
 const ChampionshipAnalysis = lazy(() => import("./ChampionshipCharts").then((x) => ({ default: x.ChampionshipAnalysis })));
 
@@ -49,14 +50,15 @@ function useStageData(src: Src, eventId: string, ch: IsuChampionship, comps: Isu
   // PR's per afstand verschijnen pas met de startlijst. Voor de afstanden daarna: het rijdersprofiel (één keer per rijder).
   const [bests, setBests] = useState<Map<number, Map<string, PrBest>>>(new Map());
   const ids = [...new Set((results.get(nrs[0]) ?? []).flatMap((r) => (r.competitor.skater ? [r.competitor.skater.id] : [])))].sort((a, b) => a - b).join(",");
-  const open = nrs.some((n) => { const c = comps.find((x) => x.scheduleNumber === n); return !c?.isOfficial; });
+  const [bestsReady, setBestsReady] = useState(false);
   useEffect(() => {
-    if (!ids || !open) return;
+    setBestsReady(false);
+    if (!ids) return;
     const ac = new AbortController();
     Promise.all(ids.split(",").map(Number).map((id) => getSkaterBests(src, id, ac.signal).then((m) => [id, m] as const, () => null)))
-      .then((l) => { if (!ac.signal.aborted) setBests(new Map(l.filter((x) => x != null))); });
+      .then((l) => { if (!ac.signal.aborted) { setBests(new Map(l.filter((x) => x != null))); setBestsReady(true); } });
     return () => ac.abort();
-  }, [src, ids, open]);
+  }, [src, ids]);
 
   const merged = useMemo(() => {
     const out = new Map<number, Map<number, number>>();
@@ -70,14 +72,14 @@ function useStageData(src: Src, eventId: string, ch: IsuChampionship, comps: Isu
     return out;
   }, [key, comps, bests, pbs]);
 
-  return { results, pbs: merged, error, loaded: nrs.every((n) => results.has(n)) };
+  return { results, bests, bestsReady, pbs: merged, error, loaded: nrs.every((n) => results.has(n)) };
 }
 
 /** Allround- of sprinttoernooi: virtueel klassement, wie moet nog rijden en wat is er nodig. */
 export function ChampionshipView({ src, eventId, ch, comps, go }: {
   src: Src; eventId: string; ch: IsuChampionship; comps: IsuCompetition[]; go: (h: string) => void;
 }) {
-  const { results, pbs, error, loaded } = useStageData(src, eventId, ch, comps);
+  const { results, pbs, bests, bestsReady, error, loaded } = useStageData(src, eventId, ch, comps);
   const [view, setView] = useState<"stand" | "analyse">("stand");
   const { follow, followList, toggle } = useScopedFollow(`${src}:${eventId}:${ch.category}`);
   const stages = useMemo(() => buildStages(ch, comps, results), [ch, comps, results]);
@@ -154,6 +156,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
           <LiveCharts key={m.cur.nr} m={m} follow={followList} src={src} pbs={pbs} />
         </Suspense>
       )}
+      <Suspense fallback={null}><OddsCard stages={stages} pbs={pbs} bests={bests} ready={bestsReady} finished={m.finished} follow={followList} /></Suspense>
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <Card className="p-0!">

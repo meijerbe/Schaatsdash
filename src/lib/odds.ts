@@ -9,10 +9,10 @@ import type { PrBest } from "./isu";
  *   y = gemiddelde (per korte/lange afstand) + effect van de afstand vandaag (ijs, weer) + vorm van de rijder + toeval.
  * Alles is normaal verdeeld, dus wat al gereden is werkt exact door in de verwachting voor wat nog komt.
  * Daarna wordt de rest van het toernooi een paar duizend keer nagespeeld.
- * De parameters zijn geschat op eerdere toernooien; zie #/winkans-check.
+ * De parameters zijn geschat op 24 klassementen uit 2022-2025 en getoetst op 2026; zie #/winkans-check.
  */
 export interface OddsParams { mShort: number; mLong: number; stage: number; form: number; sShort: number; sLong: number }
-export const PARAMS: OddsParams = { mShort: 0.012, mLong: 0.018, stage: 0.008, form: 0.008, sShort: 0.008, sLong: 0.012 };
+export const PARAMS: OddsParams = { mShort: 0.0027, mLong: 0.006, stage: 0.0045, form: 0.0097, sShort: 0.009, sLong: 0.0133 };
 /** kans per rit op een val, diskwalificatie of afmelding */
 const MISHAP = 0.01;
 const PER_KM = 0.021;
