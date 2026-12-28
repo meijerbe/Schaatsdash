@@ -14,12 +14,13 @@ import { IsuCompetitionView, IsuEventView } from "@/components/IsuView";
 import type { Src } from "@/lib/isu";
 
 const SeasonView = lazy(() => import("@/components/SeasonView").then((m) => ({ default: m.SeasonView })));
+const OddsCheck = lazy(() => import("@/components/OddsCheck").then((m) => ({ default: m.OddsCheck })));
 const AnalyseView = lazy(() => import("@/components/AnalyseView").then((m) => ({ default: m.AnalyseView })));
 
 type View = "live" | "analyse" | "stand" | "ploegen";
 
 /**
- * Routes in de URL-hash, zodat elke wedstrijd een eigen link heeft:
+ * Routes in de URL-hash, zodat elke wedstrijd een eigen link heeft (#/winkans-check = controle van het kansmodel):
  *   #/kalender · #/seizoen · #/Breda (marathonbaan) · #/isu/2027_NED_0002 (EK) · #/knsb/2027_NED_0003 (NK allround) · #/isu/2027_USA_0001/26
  */
 function useRoute(): [string, (h: string) => void] {
@@ -36,7 +37,7 @@ function useRoute(): [string, (h: string) => void] {
 export default function App() {
   const [path, go] = useRoute();
   const isu = path.match(/^\/(isu|knsb)\/([^/]+)(?:\/(\d+))?/);
-  if (path === "/kalender" || path === "/seizoen" || isu) return <Shell go={go} path={path} isu={isu} />;
+  if (path === "/kalender" || path === "/seizoen" || path === "/winkans-check" || isu) return <Shell go={go} path={path} isu={isu} />;
   return <MarathonPage track={decodeURIComponent(path.replace(/^\//, "")) || "Breda"} go={go} />;
 }
 
@@ -58,6 +59,7 @@ function Shell({ go, path, isu }: { go: (h: string) => void; path: string; isu: 
       </header>
       {path === "/kalender" ? <CalendarView go={go} />
         : path === "/seizoen" ? <Suspense fallback={<Card>Laden…</Card>}><SeasonView go={go} /></Suspense>
+        : path === "/winkans-check" ? <Suspense fallback={<Card>Laden…</Card>}><OddsCheck /></Suspense>
         : isu?.[3] ? <IsuCompetitionView src={isu[1] as Src} eventId={isu[2]} nr={Number(isu[3])} go={go} />
         : isu ? <IsuEventView key={path} src={isu[1] as Src} eventId={isu[2]} go={go} /> : null}
     </div>

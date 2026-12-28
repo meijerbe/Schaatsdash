@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Star } from "lucide-react";
-import { getPersonalBests, getResults, getSkaterBests, type IsuChampionship, type IsuCompetition, type IsuResult, type Src } from "@/lib/isu";
+import { getPersonalBests, getResults, getSkaterBests, type IsuChampionship, type IsuCompetition, type IsuResult, type PrBest, type Src } from "@/lib/isu";
 import { buildAllround, buildStages, stageNr, type Row, type ToRide } from "@/lib/allround";
 import { useScopedFollow } from "@/lib/hooks";
 import { cn, fmtTime } from "@/lib/format";
@@ -47,7 +47,7 @@ function useStageData(src: Src, eventId: string, ch: IsuChampionship, comps: Isu
   }, [src, eventId, versions]);
 
   // PR's per afstand verschijnen pas met de startlijst. Voor de afstanden daarna: het rijdersprofiel (één keer per rijder).
-  const [bests, setBests] = useState<Map<number, Map<string, number>>>(new Map());
+  const [bests, setBests] = useState<Map<number, Map<string, PrBest>>>(new Map());
   const ids = [...new Set((results.get(nrs[0]) ?? []).flatMap((r) => (r.competitor.skater ? [r.competitor.skater.id] : [])))].sort((a, b) => a - b).join(",");
   const open = nrs.some((n) => { const c = comps.find((x) => x.scheduleNumber === n); return !c?.isOfficial; });
   useEffect(() => {
@@ -63,7 +63,7 @@ function useStageData(src: Src, eventId: string, ch: IsuChampionship, comps: Isu
     for (const n of key.split(",").map(Number)) {
       const dist = comps.find((c) => c.scheduleNumber === n)?.distance.identifier;
       const m = new Map<number, number>();
-      if (dist) for (const [id, b] of bests) { const t = b.get(dist); if (t != null) m.set(id, t); }
+      if (dist) for (const [id, b] of bests) { const t = b.get(dist)?.time; if (t != null) m.set(id, t); }
       for (const [id, t] of pbs.get(n) ?? []) m.set(id, t);
       out.set(n, m);
     }

@@ -61,6 +61,7 @@ export async function isuGet<T>(src: Src, path: string, signal?: AbortSignal): P
 
 export const listEvents = (src: Src, signal?: AbortSignal) =>
   isuGet<{ results: IsuEvent[] }>(src, "/events/", signal).then((r) => r.results);
+export const listEventsPage = (src: Src, page: number) => isuGet<{ next: string | null; results: IsuEvent[] }>(src, `/events/?page=${page}`);
 export const listCompetitions = (src: Src, eventId: string, signal?: AbortSignal) =>
   isuGet<IsuCompetition[]>(src, `/events/${eventId}/competitions/`, signal);
 export const listChampionships = (src: Src, eventId: string, signal?: AbortSignal) =>
@@ -72,11 +73,12 @@ export const getPersonalBests = (src: Src, eventId: string, nr: number, signal?:
   isuGet<{ skaterId: number; time: string | null }[]>(src, `/events/${eventId}/competitions/${nr}/personal-bests/`, signal)
     .then((l) => new Map(l.flatMap((x) => { const t = parseTime(x.time); return t == null ? [] : [[x.skaterId, t] as const]; })));
 
-/** Alle PR's van één rijder: afstand-id ("ID_1500") → seconden */
+export interface PrBest { time: number; altitude: number | null }
+/** Alle PR's van één rijder: afstand-id ("ID_1500") → seconden en hoogte van de baan */
 export const getSkaterBests = (src: Src, skaterId: number, signal?: AbortSignal) =>
-  isuGet<{ distance: string; time: string | null }[]>(src, `/skaters/${skaterId}/personal-best/`, signal).then((l) => {
-    const m = new Map<string, number>();
-    for (const x of l) { const t = parseTime(x.time); if (t != null && t < (m.get(x.distance) ?? Infinity)) m.set(x.distance, t); }
+  isuGet<{ distance: string; time: string | null; track: { altitude: number | null } | null }[]>(src, `/skaters/${skaterId}/personal-best/`, signal).then((l) => {
+    const m = new Map<string, PrBest>();
+    for (const x of l) { const t = parseTime(x.time); if (t != null && t < (m.get(x.distance)?.time ?? Infinity)) m.set(x.distance, { time: t, altitude: x.track?.altitude ?? null }); }
     return m;
   });
 
