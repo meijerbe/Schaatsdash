@@ -3,8 +3,10 @@ import { Star } from "lucide-react";
 import { getPersonalBests, getResults, getSkaterBests, type IsuChampionship, type IsuCompetition, type IsuResult, type PrBest, type Src } from "@/lib/isu";
 import { buildAllround, buildStages, stageNr, type Row, type ToRide } from "@/lib/allround";
 import { useScopedFollow } from "@/lib/hooks";
+import { useOdds } from "@/lib/useOdds";
 import { cn, fmtTime } from "@/lib/format";
 import { Card, CardTitle, Pill, Tabs } from "./ui";
+import { PairCard } from "./PairCard";
 
 const OddsCard = lazy(() => import("./OddsCard").then((x) => ({ default: x.OddsCard })));
 const LiveCharts = lazy(() => import("./LiveCharts").then((x) => ({ default: x.LiveCharts })));
@@ -84,6 +86,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
   const { follow, followList, toggle } = useScopedFollow(`${src}:${eventId}:${ch.category}`);
   const stages = useMemo(() => buildStages(ch, comps, results), [ch, comps, results]);
   const m = useMemo(() => buildAllround(stages, pbs), [stages, pbs]);
+  const chance = useOdds(stages, pbs, bests, bestsReady);
 
   if (error && !loaded) return <Card className="text-sm text-bad">Uitslagen ophalen mislukt: {error}</Card>;
   if (!loaded) return <Card className="text-sm text-ink-2">Klassement laden…</Card>;
@@ -94,6 +97,7 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
   const live = !!m.cur.comp?.isLive;
   const waiting = m.toRide.filter((r) => r.lap === 0);
   const nextPair = waiting[0]?.pair ?? null;
+  const pairs = <PairCard src={src} stages={stages} k={m.k} finished={m.finished} pbs={pbs} chance={chance} />;
   const star = (nr: number) => <FollowStar on={follow.has(nr)} onClick={() => toggle(nr)} />;
 
   return (
@@ -151,12 +155,14 @@ export function ChampionshipView({ src, eventId, ch, comps, go }: {
           </div>
         </Card>
       )}
+      {!m.finished && pairs}
       {(m.riddenNow || riding.length > 0) && (
         <Suspense fallback={<Card className="h-96 text-sm text-ink-2">Grafiek laden…</Card>}>
           <LiveCharts key={m.cur.nr} m={m} follow={followList} src={src} pbs={pbs} />
         </Suspense>
       )}
-      <Suspense fallback={null}><OddsCard stages={stages} pbs={pbs} bests={bests} ready={bestsReady} finished={m.finished} follow={followList} /></Suspense>
+      <Suspense fallback={null}><OddsCard stages={stages} odds={chance} finished={m.finished} follow={followList} /></Suspense>
+      {m.finished && pairs}
 
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <Card className="p-0!">

@@ -29,6 +29,17 @@ const PER_KM = 0.021;
 /** Hoogte (m) van de baan waar nu gereden wordt */
 export const RinkAltitude = createContext<number | null>(null);
 
+/** Meerdere kaarten vragen dezelfde afstand op: één keer ophalen */
+const inflight = new Map<string, Promise<PrRace[]>>();
+function fetchRaces(url: string) {
+  let p = inflight.get(url);
+  if (!p) {
+    p = fetch(url).then((r) => (r.ok ? (r.json() as Promise<PrRace[]>) : Promise.reject(new Error(`HTTP ${r.status}`))));
+    inflight.set(url, p);
+    p.catch(() => inflight.delete(url));
+  }
+  return p;
+}
 /** PR-races van alle deelnemers aan één afstand. */
 export function usePrRaces(src: Src, stage: Stage | undefined) {
   const [state, setState] = useState<{ url: string; map: Map<number, PrRace>; failed: boolean } | null>(null);
@@ -37,12 +48,10 @@ export function usePrRaces(src: Src, stage: Stage | undefined) {
   const url = dist && cat && ids ? `/api/pr?src=${src}&dist=${dist}&cat=${cat}&skaters=${ids}` : null;
   useEffect(() => {
     if (!url) return;
-    const ac = new AbortController();
-    fetch(url, { signal: ac.signal })
-      .then((r) => (r.ok ? (r.json() as Promise<PrRace[]>) : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((l) => setState({ url, map: new Map(l.map((x) => [x.skaterId, x])), failed: false }),
-        (e: Error) => { if (e.name !== "AbortError") setState({ url, map: new Map(), failed: true }); });
-    return () => ac.abort();
+    let on = true;
+    fetchRaces(url).then((l) => { if (on) setState({ url, map: new Map(l.map((x) => [x.skaterId, x])), failed: false }); },
+      () => { if (on) setState({ url, map: new Map(), failed: true }); });
+    return () => { on = false; };
   }, [url]);
   return state && state.url === url ? { races: state.map, loading: false, failed: state.failed } : { races: null, loading: !!url, failed: false };
 }

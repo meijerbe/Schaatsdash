@@ -171,3 +171,10 @@ vergelijkbare rijders (de 7 dichtstbijzijnde PR/eindtijden, geschaald naar dezel
 - Beperkingen: bij oude toernooien is de baan van een sindsdien verbeterd PR onbekend (tussenhoogte met extra marge). De selectie voor de
   slotafstand telt pas mee zodra de startlijst er is. Een rit die nog bezig is telt niet mee.
 - De controlepagina doet honderden aanvragen en weigert daarom op dagen waarop de KNSB of ISU een wedstrijd heeft.
+
+### Rit voor rit (`src/lib/facts.ts`, `PairCard.tsx`)
+
+- Per rit: stand vooraf, benodigde tijd (gemeten aan wie toen klaar was), PR, vorm dit toernooi, winkans en onderlinge stand binnen het toernooi.
+- Weetjes zijn vaste regels op de uitslagen, met een gewicht (`w`). "Tot nu toe" wordt "tot dan toe" zodra iemand het verbetert.
+  Vergelijkingen pas bij minstens vier andere rijders. De lijst "Opvallend" toont alleen weetjes die nog gelden en `w >= 5`.
+- "Vorm" = gemiddelde afwijking van het PR, omgerekend naar deze baan, op de al gereden afstanden.
