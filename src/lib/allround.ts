@@ -162,7 +162,7 @@ export function buildAllround(stages: Stage[], pbs: Map<number, Map<number, numb
   const podiumGap = refRow && goal3 ? +((goal3.total - refRow.total) * cur.factor).toFixed(2) : null;
 
   // Prognose: behaalde punten + PR op elke resterende afstand
-  const projection: Projection[] = finished ? [] : all.filter((r) => !r.out && r.done >= Math.min(k, 1)).flatMap((row) => {
+  const projection: Projection[] = finished ? [] : all.filter((r) => !r.out && r.done >= k).flatMap((row) => {
     let total = row.total;
     for (let i = row.done; i < stages.length; i++) {
       const pb = row.skaterId != null ? pbs.get(stages[i].nr)?.get(row.skaterId) : undefined;

@@ -91,7 +91,10 @@ export function stageFacts(stages: Stage[], k: number, paces: Map<number, Pace>,
   best(done, cs, (r, still, q) => add(r, 10, `Snelste tijd ${tail(still)}: ${fmtTime(cs(r), 2)}, ${sec(cs(q) - cs(r))} sneller dan ${nameOf(q)}.`, still));
   if (k > 0) {
     const tot = (r: IsuResult) => prev.get(nrOf(r))! + pointsOf(parseTime(r.time)!, s.factor);
-    best(done.filter((r) => tot(r) === tot(r)), tot, (r, still, q) => add(r, 9, `Neemt de leiding in het klassement over van ${nameOf(q)}, met ${sec((tot(q) - tot(r)) * s.factor)} voorsprong.`, still));
+    best(done.filter((r) => tot(r) === tot(r)), tot, (r, still, q) => {
+      const lead = [...prev.values()].filter((p) => p === p).every((p) => prev.get(nrOf(r))! <= p);
+      add(r, 9, `${lead ? "Blijft 1e in het klassement" : "Nieuwe klassementsleider"}, ${sec((tot(q) - tot(r)) * s.factor)} voor ${nameOf(q)}.`, still);
+    });
   }
   if (n >= 3) best(full, (r) => lapsOf(r)[n - 1], (r, still) => add(r, 6, `Snelste slotronde ${tail(still)}: ${lapsOf(r)[n - 1].toFixed(1)}.`, still));
   best(full, (r) => lapsOf(r)[0], (r, still) => add(r, 4, `Snelste opening ${tail(still)}: ${lapsOf(r)[0].toFixed(2)}.`, still));
