@@ -27,7 +27,7 @@ export function OddsCheck() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <h1 className="text-2xl font-bold">Klopt de winkans?</h1>
       <Card>
-        <p className="mb-3 text-sm text-ink-2">Speelt alle afgeronde allround- en sprinttoernooien sinds 2022 na en vergelijkt de kans met de uitslag. Haalt een paar honderd uitslagen op; duurt een minuut of twee.</p>
+        <p className="mb-3 text-sm text-ink-2">Speelt alle afgeronde allround- en sprinttoernooien sinds 2022 na en vergelijkt de kans met de uitslag. Haalt een paar honderd uitslagen op; duurt een paar minuten en kan niet op wedstrijddagen.</p>
         <Button variant="solid" onClick={run} disabled={msg != null && !msg.startsWith("Mislukt")}>Controle starten</Button>
         {msg && <p className="mt-3 text-sm text-ink-2">{msg}</p>}
         {fitted && <p className="tabular mt-3 text-xs text-ink-2">In gebruik: {JSON.stringify(PARAMS)}<br />Nu geschat: {JSON.stringify(fitted, (_, v) => (typeof v === "number" ? +v.toFixed(4) : v))}</p>}

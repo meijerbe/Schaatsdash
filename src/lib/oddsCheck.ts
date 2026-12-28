@@ -16,10 +16,13 @@ function pool(n: number) {
 
 /** Alle afgeronde allround- en sprinttoernooien (senioren) sinds `since`. */
 export async function loadCases(since: string, onProgress: (s: string) => void): Promise<Case[]> {
-  const run = pool(6), today = new Date().toISOString().slice(0, 10), out: Case[] = [];
+  const run = pool(3), today = new Date().toISOString().slice(0, 10), out: Case[] = [];
   for (const src of ["knsb", "isu"] as Src[]) {
     const evs: IsuEvent[] = [];
     for (let p = 1; p <= 4; p++) { const r = await listEventsPage(src, p); evs.push(...r.results); if (!r.next || r.results.some((e) => e.start < since)) break; }
+    // Honderden aanvragen: niet doen terwijl de bron een wedstrijd live bijhoudt
+    const busy = evs.find((e) => e.start <= today && e.end >= today && !e.isCancelled);
+    if (busy) throw new Error(`vandaag is ${busy.name}. Probeer het op een dag zonder wedstrijd, zodat de live-uitslagen niet vertragen.`);
     const list = evs.filter((e) => e.start >= since && e.end <= today && !e.isCancelled && !e.tags.includes("junior") && e.tags.some((t) => t === "all-round" || t === "sprint"));
     for (const [n, ev] of list.entries()) {
       onProgress(`${src.toUpperCase()} ${n + 1}/${list.length}: ${ev.name}`);

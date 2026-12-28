@@ -170,3 +170,4 @@ vergelijkbare rijders (de 7 dichtstbijzijnde PR/eindtijden, geschaald naar dezel
 - Parameters: maximale aannemelijkheid op 24 klassementen uit 2022-2025. Getoetst op 10 klassementen uit 2026 (controlepagina rekent dit na).
 - Beperkingen: bij oude toernooien is de baan van een sindsdien verbeterd PR onbekend (tussenhoogte met extra marge). De selectie voor de
   slotafstand telt pas mee zodra de startlijst er is. Een rit die nog bezig is telt niet mee.
+- De controlepagina doet honderden aanvragen en weigert daarom op dagen waarop de KNSB of ISU een wedstrijd heeft.
