@@ -127,7 +127,7 @@ export function WithRail({ rail, children }: { rail: ReactNode; children: (inlin
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_18.5rem] items-start gap-6 min-[1700px]:grid-cols-[minmax(0,1fr)_23rem]">
       <div className="@container min-w-0">{children(null)}</div>
-      <aside aria-label="In het kort" className="sticky top-5 grid max-h-[calc(100dvh-2.5rem)] grid-cols-[minmax(0,1fr)] gap-6 overflow-y-auto border-l border-line pl-5">{rail}</aside>
+      <aside aria-label="In het kort" className="sticky top-5 grid max-h-[calc(100dvh-2.5rem)] grid-cols-[minmax(0,1fr)] gap-6 overflow-x-hidden overflow-y-auto border-l border-line pl-5 pr-2">{rail}</aside>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { SRC } from "@/lib/isu";
-import { useAgenda, type Item } from "@/lib/agenda";
+import { brief, useAgenda, type Item } from "@/lib/agenda";
 import { cn } from "@/lib/format";
 import { Card, Tabs } from "./ui";
 import { Page, RailBlock, WithRail } from "./Shell";
@@ -72,7 +72,7 @@ function List({ items, go, compact }: { items: Item[]; go: (h: string) => void; 
               {i.kind === "marathon" && !compact && <span className="block text-xs">{i.start.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}</span>}
             </span>
             <span className="min-w-0">
-              <span className="block truncate font-medium">{i.title}</span>
+              <span className="block truncate font-medium">{i.kind === "isu" ? brief(i.title) : i.title}</span>
               <span className="block truncate text-xs text-ink-2">{[i.where, ...i.tags].join(", ")}</span>
             </span>
             {!compact && <span className="text-xs text-ink-2">{i.kind === "marathon" ? "Marathon" : SRC[i.kind].label}</span>}

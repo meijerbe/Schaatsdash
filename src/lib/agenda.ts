@@ -85,4 +85,4 @@ export function useAgenda() {
 }
 
 /** "OK NK Sprint 2027" → "NK Sprint": kort genoeg voor de navigatie */
-export const brief = (t: string) => t.replace(/^(OK|ISU)\s+/, "").replace(/\s+Speed Skating\b/i, "").replace(/\s+20\d\d(\/\d+)?$/, "");
+export const brief = (t: string) => t.replace(/^(OK|ISU)\s+/, "").replace(/\bSpeed Skating\s+/i, "").replace(/\s+20\d\d(\/\d+)?$/, "");

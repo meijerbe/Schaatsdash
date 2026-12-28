@@ -86,7 +86,7 @@ export function IsuEventView({ src, eventId, go }: { src: Src; eventId: string; 
           <ChampionshipView key={ch.identifier} src={src} eventId={eventId} ch={ch} comps={comps.data} go={go} />
         </RinkAltitude.Provider>
       )}
-      {!ch && byDay.length > 0 && (
+      {!ch && (champs.data || champs.error) && byDay.length > 0 && (
         <div className="grid items-start gap-4 lg:grid-cols-2 min-[1700px]:grid-cols-3">
           {byDay.map(([day, list]) => <Card key={day}><h2 className="mb-2 text-base font-bold first-letter:uppercase">{day}</h2><Program list={list} go={(nr) => go(`/${src}/${eventId}/${nr}`)} /></Card>)}
         </div>
