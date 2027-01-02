@@ -233,7 +233,7 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
  */
 // Hapert de livebron, dan is de opname de beste bron: die dan vaker ophalen
 function useServerRace(track: string, enabled: boolean, live: boolean, updated?: string) {
-  const fresh = useRef(() => false);
+  const fresh = useRef<() => boolean>(() => false);
   // Live, en minder dan 10 s geleden nog iets ontvangen
   fresh.current = () => live && !!updated && Date.now() - Date.parse(updated) < 10_000;
   const [data, setData] = useState<ServerRace | null>(null);

@@ -3,7 +3,7 @@
  *
  * Wordt elke minuut aangeroepen door pg_cron (job "schaatsdash-recorder") met header x-recorder-token.
  * Per aanroep: verbind via DDP (Meteor-websocket), kijk welke banen nu een wedstrijd hebben
- * (start −45 min tot +4 uur), abonneer op hun race en stand, en schrijf ±140 s lang elke 2 s weg:
+ * (start −45 min tot +4 uur), abonneer op hun race en stand, en schrijf ±115 s lang elke 3 s weg:
  *   races (metadata), riders, passages (per rijder per ronde), standings (ruwe stand per kopronde).
  * Geen actieve wedstrijd → stopt direct.
  *
@@ -18,8 +18,8 @@ import postgres from "npm:postgres@3.4.5";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const WS_URL = "wss://livemarathon.schaatsen.nl/websocket";
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
-const RUN_MS = 140_000; // grens van de runtime is 150 s
-const FLUSH_MS = 2_000;
+const RUN_MS = 115_000; // ruim onder de grens van de runtime (150 s)
+const FLUSH_MS = 3_000;
 const BEFORE_MS = 45 * 60_000;
 const AFTER_MS = 4 * 3600_000;
 
