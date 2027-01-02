@@ -404,8 +404,13 @@ export function useRace(track: string, mode: Mode, pollMs: number) {
   useEffect(() => {
     if (!waiting || offset == null) return;
     if (waiting.key !== key) { setWaiting(null); return; }
-    const real = leaderPasses.find((p) => p.lap === waiting.lap);
-    if (real) { setRounded(waiting.wall + offset - real.time); setWaiting(null); }
+    // Na een storing ontbreekt die ronde soms; dan de tijd ertussenin nemen
+    const i = leaderPasses.findIndex((p) => p.lap >= waiting.lap), next = leaderPasses[i], before = leaderPasses[i - 1];
+    if (!next) return;
+    const time = next.lap === waiting.lap || !before ? next.time
+      : before.time + ((next.time - before.time) * (waiting.lap - before.lap)) / (next.lap - before.lap);
+    setRounded(waiting.wall + offset - time);
+    setWaiting(null);
   });
   const lastPass = leaderPasses.at(-1);
   const withExpected = (): TvSync["leaderPasses"] => {
