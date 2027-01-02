@@ -304,6 +304,16 @@ function completeStand(list: RaceSnapshot[], history: Map<number, LapPoint[]>): 
   };
 }
 
+/** Ontbreekt de wedstrijdkop (ronden te gaan, duur), dan aanvullen uit een eerdere stand en de ronde van de leider. */
+function fillRace(cur: RaceSnapshot | null, list: RaceSnapshot[]): RaceSnapshot | null {
+  if (!cur || (cur.race.lapsToGo != null && cur.race.lapsTotal != null)) return cur;
+  const known = [...list].reverse().find((s) => s.race.lapsTotal != null);
+  if (!known) return cur;
+  const total = known.race.lapsTotal!;
+  const lead = Math.max(0, ...cur.standings.map((r) => r.laps));
+  return { ...cur, race: { ...known.race, ...Object.fromEntries(Object.entries(cur.race).filter(([, v]) => v != null && v !== "")), lapsTotal: total, lapsToGo: cur.race.lapsToGo ?? Math.max(0, total - lead) } as RaceSnapshot["race"] };
+}
+
 export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): RaceModel {
   // Rondehistorie: uit snapshots, aangevuld met live vastgelegde passages
   const history = deriveLapHistory(snapshots);
@@ -320,8 +330,17 @@ export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): Race
   // Achterstanden worden gecorrigeerd (zie correctGaps): de bron telt rijders die nog niet
   // gepasseerd zijn als een ronde achter.
   const fix = (s: RaceSnapshot): RaceSnapshot => ({ ...s, standings: correctGaps(s.standings, history) });
-  const withStand = snapshots.filter((s) => s.standings.length);
-  const rawCurrent = completeStand(withStand, history);
+  // Standen die bij een storing zijn leeggemaakt (terug naar ronde 0 midden in de race) tellen niet mee
+  const withStand: RaceSnapshot[] = [];
+  let far = 0;
+  for (const s of snapshots) {
+    if (!s.standings.length) continue;
+    const top = Math.max(0, ...s.standings.map((r) => r.laps));
+    if (far >= 10 && top < far - 1) continue;
+    far = Math.max(far, top);
+    withStand.push(s);
+  }
+  const rawCurrent = fillRace(completeStand(withStand, history), withStand);
   const current = rawCurrent ? fix(rawCurrent) : null;
   const leaderLaps = current?.standings.reduce((mx, s) => Math.max(mx, s.laps), 0) ?? 0;
   // Vergelijk met de laatste stand van een eerdere kopronde, niet met de vorige (deel)update

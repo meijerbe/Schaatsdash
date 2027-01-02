@@ -67,6 +67,7 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
     const stats = { tracks: [] as string[], passages: 0, flushes: 0, errors: [] as string[] };
     let subId = 0;
     let decided = false;
+    let decideTimer: ReturnType<typeof setTimeout> | undefined;
     let flushing = Promise.resolve();
     let done = false;
     const ws = new WebSocket(WS_URL);
@@ -87,7 +88,12 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
 
     // Na ±2 s weten we de banenlijst: kies de actieve wedstrijden
     const decide = () => {
-      if (decided) return;
+      if (decided || done) return;
+      // Banenlijst nog niet binnen (trage of haperende bron): blijven wachten in plaats van de minuut overslaan
+      if (!cols.get("tracks")?.size && !(forced && forced !== "*")) {
+        decideTimer = setTimeout(decide, 1_000);
+        return;
+      }
       decided = true;
       const now = Date.now();
       // "*" = alle banen (eenmalig vastleggen van de laatste eindstand per baan)
@@ -111,7 +117,7 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
 
     ws.onopen = () => send({ msg: "connect", version: "1", support: ["1", "pre2", "pre1"] });
     ws.onerror = () => stats.errors.push("websocket-fout");
-    ws.onclose = () => { if (decided) void finish(); };
+    ws.onclose = () => void finish();
     ws.onmessage = (ev) => {
       const m = JSON.parse(String(ev.data));
       if (m.msg === "connected") sub("tracks.public", []);
@@ -183,7 +189,7 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
         })}
         on conflict (race_key) do update set
           title = excluded.title, category = excluded.category, competition = excluded.competition,
-          laps_total = excluded.laps_total, lap_length = excluded.lap_length, updated_at = excluded.updated_at`;
+          laps_total = coalesce(excluded.laps_total, races.laps_total), lap_length = coalesce(excluded.lap_length, races.lap_length), updated_at = excluded.updated_at`;
 
       const ids = new Map([...docs].sort((a, b) => a._id.localeCompare(b._id)).map((d, i) => [d._id, nrOf(d, i)]));
       const riders = docs.map((d) => ({
@@ -220,7 +226,7 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
     const flushTimer = setInterval(() => {
       flushing = flushing.then(flush).catch((e) => { stats.errors.push(String(e)); });
     }, FLUSH_MS);
-    const decideTimer = setTimeout(decide, 2_000);
+    decideTimer = setTimeout(decide, 2_000);
     const stopTimer = setTimeout(() => void finish(), RUN_MS);
   });
 }
