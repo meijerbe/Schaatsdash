@@ -136,6 +136,66 @@ export interface RaceModel {
   groupOf: Map<number, RaceGroup>;
   /** Positiewinst t.o.v. de stand een kopronde eerder (positief = gestegen) */
   posDelta: Map<number, number>;
+  /** Alleen bij vertraagde weergave: duur van de ronde waar een rijder nu in zit (die is dan al bekend) */
+  ahead?: Map<number, number>;
+}
+
+export interface TvSync {
+  /** Vertraging in seconden t.o.v. de werkelijke race (0 = uit) */
+  delay: number;
+  setDelay: (s: number) => void;
+  /** Geschatte racetijd op dit moment, zonder vertraging */
+  raceNow: () => number;
+  /** Eerste passage per ronde, oplopend */
+  leaderPasses: { lap: number; time: number }[];
+}
+
+/** Racetijd min kloktijd (s). De snelst binnengekomen stand van de laatste veertig geeft de beste schatting. */
+function raceOffset(snapshots: RaceSnapshot[]) {
+  let best = -Infinity;
+  for (const s of snapshots.slice(-40)) {
+    // Derde van boven: één foute tijd telt dan niet
+    const t = s.standings.map((r) => r.time ?? 0).sort((a, b) => b - a)[Math.min(2, s.standings.length - 1)];
+    if (t) best = Math.max(best, t - Date.parse(s.capturedAt) / 1000);
+  }
+  return Number.isFinite(best) ? best : null;
+}
+
+function mergeHistory(snapshots: RaceSnapshot[], passages: Passage[]) {
+  const history = deriveLapHistory(snapshots);
+  const index = new Map([...history].map(([nr, l]) => [nr, new Map(l.map((p) => [p.lap, p]))]));
+  for (const p of passages) {
+    const m = index.get(p.nr) ?? new Map<number, LapPoint>();
+    index.set(p.nr, m);
+    m.set(p.lap, { lap: p.lap, time: p.time, lapTime: p.lapTime, pos: p.pos });
+  }
+  return new Map([...index].map(([nr, m]) => [nr, [...m.values()].sort((a, b) => a.lap - b.lap)]));
+}
+
+/** De race zoals hij op racetijd `cutoff` was, opgebouwd uit de passages tot dan toe. */
+function rewind(cur: RaceSnapshot, full: Map<number, LapPoint[]>, cutoff: number) {
+  const history = new Map<number, LapPoint[]>();
+  const ahead = new Map<number, number>();
+  full.forEach((l, nr) => {
+    const past = l.filter((p) => p.time != null && p.time <= cutoff);
+    history.set(nr, past);
+    const at = past.at(-1), next = at && l.find((p) => p.lap === at.lap + 1);
+    if (at?.time != null && next?.time != null && next.time > at.time) ahead.set(nr, next.time - at.time);
+  });
+  const total = cur.race.lapsTotal;
+  const rows = cur.standings.map((r) => {
+    const p = history.get(r.nr)?.at(-1);
+    return { ...r, laps: p?.lap ?? 0, time: p?.time ?? null, lastLap: p?.lapTime ?? null, gap: null, diffAhead: null, finished: !!total && !!p && p.lap >= total };
+  }).sort((a, b) => b.laps - a.laps || (a.time ?? Infinity) - (b.time ?? Infinity));
+  const lead = rows[0]?.laps ?? 0;
+  const fast = cur.stats.fastestLap;
+  const snapshot: RaceSnapshot = {
+    ...cur,
+    race: { ...cur.race, lapsToGo: total ? Math.max(0, total - lead) : cur.race.lapsToGo, duration: rows[0]?.time ?? null },
+    stats: { ...cur.stats, avgLap: lead > 1 && rows[0].time ? rows[0].time / lead : cur.stats.avgLap, fastestLap: fast && (fast.lap ?? 0) <= lead ? fast : null },
+    standings: rows.map((r, i) => ({ ...r, pos: i + 1, lapsDown: lead - r.laps })),
+  };
+  return { snapshot, history, ahead };
 }
 
 /**
@@ -293,12 +353,47 @@ export function useRace(track: string, mode: Mode, pollMs: number) {
     [],
   );
 
-  const model = useMemo<RaceModel>(() => {
+  const history = useMemo(() => {
     // Lokale passages hebben voorrang; server vult aan wat dit scherm niet zelf zag
     const serverPassages = server.data && raceKey(server.data.snapshot.race) === key ? server.data.passages : [];
-    return buildModel(snapshots, [...serverPassages, ...(passages ?? [])]);
+    return mergeHistory(snapshots, [...serverPassages, ...(passages ?? [])]);
   }, [snapshots, passages, server.data, key]);
-  return { ...model, feed, server };
+
+  // Vertraagde weergave, gelijk met tv of stream
+  const [delay, setDelay] = useStored("sd-tv-delay", 0);
+  const offset = useMemo(() => raceOffset(snapshots), [snapshots]);
+  const active = mode === "live" && delay > 0 && offset != null;
+  const times = useMemo(() => active ? [...history.values()].flatMap((l) => l.flatMap((p) => p.time ?? [])).sort((a, b) => a - b) : [], [active, history]);
+  const [, tick] = useState(0);
+  // Alleen opnieuw rekenen als er in de vertraagde race iemand over de finish komt
+  const upTo = () => {
+    const t = Date.now() / 1000 + (offset ?? 0) - delay;
+    let lo = 0, hi = times.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (times[m] <= t) lo = m + 1; else hi = m; }
+    return lo;
+  };
+  const passed = active ? upTo() : 0;
+  const check = useRef(() => {});
+  check.current = () => { if (upTo() !== passed) tick((x) => x + 1); };
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => check.current(), 250);
+    return () => clearInterval(t);
+  }, [active]);
+  const cutoff = active ? times[passed - 1] ?? 0 : undefined;
+
+  const model = useMemo(() => buildModel(snapshots, [], cutoff, history), [snapshots, history, cutoff]);
+  const leaderPasses = useMemo(() => {
+    const byLap = new Map<number, number[]>();
+    history.forEach((l) => l.forEach((p) => { if (p.time != null) byLap.set(p.lap, [...(byLap.get(p.lap) ?? []), p.time]); }));
+    return [...byLap].sort((a, b) => a[0] - b[0]).map(([lap, ts]) => {
+      ts.sort((a, b) => a - b);
+      // Eén tijd ver voor alle andere is vrijwel altijd een telfout
+      return { lap, time: ts.length > 5 && ts[1] - ts[0] > 20 ? ts[1] : ts[0] };
+    });
+  }, [history]);
+  const sync: TvSync | null = offset == null ? null : { delay, setDelay, raceNow: () => Date.now() / 1000 + offset, leaderPasses };
+  return { ...model, feed, server, sync };
 }
 
 /**
@@ -342,17 +437,9 @@ function fillRace(cur: RaceSnapshot | null, list: RaceSnapshot[]): RaceSnapshot 
   return { ...cur, race: { ...known.race, ...Object.fromEntries(Object.entries(cur.race).filter(([, v]) => v != null && v !== "")), lapsTotal: total, lapsToGo: cur.race.lapsToGo ?? Math.max(0, total - lead), duration: cur.race.duration ?? cur.standings.find((r) => r.laps === lead)?.time ?? null } as RaceSnapshot["race"] };
 }
 
-export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): RaceModel {
+export function buildModel(snapshots: RaceSnapshot[], passages: Passage[], cutoff?: number, merged?: Map<number, LapPoint[]>): RaceModel {
   // Rondehistorie: uit snapshots, aangevuld met live vastgelegde passages
-  const history = deriveLapHistory(snapshots);
-  for (const p of passages) {
-    const list = history.get(p.nr) ?? [];
-    const i = list.findIndex((x) => x.lap === p.lap);
-    const pt = { lap: p.lap, time: p.time, lapTime: p.lapTime, pos: p.pos };
-    if (i >= 0) list[i] = pt; else list.push(pt);
-    history.set(p.nr, list);
-  }
-  history.forEach((l) => l.sort((a, b) => a.lap - b.lap));
+  let history = merged ?? mergeHistory(snapshots, passages);
 
   // Snapshots met alleen rijders (geplakte Rijders-tab) tellen niet als stand.
   // Achterstanden worden gecorrigeerd (zie correctGaps): de bron telt rijders die nog niet
@@ -368,7 +455,12 @@ export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): Race
     far = Math.max(far, top);
     withStand.push(s);
   }
-  const rawCurrent = fillRace(completeStand(withStand, history), withStand);
+  let rawCurrent = fillRace(completeStand(withStand, history), withStand);
+  let ahead: RaceModel["ahead"];
+  if (rawCurrent && cutoff != null) {
+    const r = rewind(rawCurrent, history, cutoff);
+    rawCurrent = r.snapshot; history = r.history; ahead = r.ahead;
+  }
   const current = rawCurrent ? fix(rawCurrent) : null;
   const leaderLaps = current?.standings.reduce((mx, s) => Math.max(mx, s.laps), 0) ?? 0;
   // Vergelijk met de laatste stand van een eerdere kopronde, niet met de vorige (deel)update
@@ -399,7 +491,7 @@ export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): Race
   }
 
   return {
-    snapshots, current, previous, groups, groupOf, shortOf: shortNames(current?.standings ?? []), sponsorOf, posDelta, history,
+    ahead, snapshots, current, previous, groups, groupOf, shortOf: shortNames(current?.standings ?? []), sponsorOf, posDelta, history,
     teams: current ? deriveTeams(current.standings, riders, groups) : [],
   };
 }

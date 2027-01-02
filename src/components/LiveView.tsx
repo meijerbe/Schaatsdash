@@ -22,15 +22,16 @@ interface Props {
   follow: Set<number>;
   onToggleFollow: (nr: number) => void;
   live?: boolean;
+  delay?: number;
 }
 
-export function LiveView({ m, follow, onToggleFollow, live = true, inline }: Props & { inline?: React.ReactNode }) {
+export function LiveView({ m, follow, onToggleFollow, live = true, delay, inline }: Props & { inline?: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <RaceHero m={m} />
         {inline}
-        <TrackView m={m} follow={follow} live={live} />
+        <TrackView m={m} follow={follow} live={live} delay={delay} />
       </div>
       <Card>
         <CardTitle right={<span className="text-xs text-ink-2">Tik op een rijder om te volgen</span>}>Koerssituatie</CardTitle>

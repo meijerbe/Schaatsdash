@@ -78,11 +78,11 @@ function useWidth<T extends Element>() {
   return [ref, w] as const;
 }
 
-export const TrackView = memo(function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Set<number>; live?: boolean }) {
+export const TrackView = memo(function TrackView({ m, follow, live = true, delay = 0 }: { m: RaceModel; follow: Set<number>; live?: boolean; delay?: number }) {
   const cur = m.current!;
   const [ref, px] = useWidth<SVGSVGElement>();
   const finished = cur.standings.length > 0 && cur.standings.every((s) => s.finished);
-  const clock = useRaceClock(cur.standings, raceKey(cur.race));
+  const clock = useRaceClock(cur.standings, `${raceKey(cur.race)}|${delay}`);
   const frozen = finished || !live;
   const avg = cur.stats.avgLap ?? 31;
 
@@ -91,9 +91,10 @@ export const TrackView = memo(function TrackView({ m, follow, live = true }: { m
     // Gelosten en uitstappers horen niet bij de koers; gevolgde rijders blijven staan zolang ze rijden
     const exp = fieldPace(cur.standings.filter((s) => !isOut(s, cur.standings[0])).map((s) => s.lastLap), avg);
     return cur.standings.filter((s) => !isOut(s, cur.standings[0]) && (m.groupOf.get(s.nr)?.kind !== "gelost" || follow.has(s.nr))).map((s) => {
-      return { s, exp, lane: ((s.nr % 3) - 1) * 2.2, kind: m.groupOf.get(s.nr)?.kind ?? "achter" };
+      // Vertraagd kijken: dan is al bekend hoe lang deze ronde duurt
+      return { s, exp: m.ahead?.get(s.nr) ?? exp, lane: ((s.nr % 3) - 1) * 2.2, kind: m.groupOf.get(s.nr)?.kind ?? "achter" };
     });
-  }, [cur.standings, avg, m.groupOf, follow]);
+  }, [cur.standings, avg, m.groupOf, m.ahead, follow]);
 
   const W = STRAIGHT + 2 * R + 70, H = 2 * R + 34;
   /** Tekstmaat in schermpixels, onafhankelijk van de schaal van de tekening */

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { ClipboardPaste, Ellipsis, ExternalLink, Trash2 } from "lucide-react";
+import { ClipboardPaste, Ellipsis, ExternalLink, Trash2, Tv } from "lucide-react";
 import { useFollow, useRace, type Mode } from "@/lib/hooks";
 import { TRACKS, sourceUrl } from "@/lib/source";
 import { clearRace } from "@/lib/db";
@@ -7,6 +7,7 @@ import { raceKey } from "@/lib/schema";
 import { Button, Card, Pill, Tabs } from "@/components/ui";
 import { LiveRail, LiveView } from "@/components/LiveView";
 import { Page, Shell, WithRail } from "@/components/Shell";
+import { SyncPanel } from "@/components/SyncPanel";
 import { StandView } from "@/components/StandView";
 import { TeamsView } from "@/components/TeamsView";
 import { ImportDialog } from "@/components/ImportDialog";
@@ -58,6 +59,7 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
   const [view, setView] = useState<View>("live");
   const [pollMs, setPollMs] = useState(5000);
   const [importing, setImporting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const { follow, followList, toggle: toggleFollow } = useFollow();
   const race = useRace(track, mode, pollMs);
 
@@ -74,11 +76,12 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
   const r = race.current?.race;
 
   // Midden in een race langer dan een minuut geen passage: de bron hapert, ook als de verbinding open staat
+  const delay = mode === "live" ? race.sync?.delay ?? 0 : 0;
   const silent = race.current ? Date.now() - Date.parse(race.current.capturedAt) : 0;
   const midRace = !!race.current && (race.current.race.lapsToGo ?? 0) > 0 && (race.current.standings[0]?.laps ?? 0) > 0;
-  const stalled = midRace && silent > 75_000 && silent < 3 * 3600_000;
+  const stalled = midRace && silent > 75_000 + delay * 1000 && silent < 3 * 3600_000;
   // Geen livebron, maar onze eigen opname is vers: dan gewoon als live tonen
-  const recorded = mode === "live" && midRace && silent < 75_000 && feed.status !== "live" && feed.status !== "fallback";
+  const recorded = mode === "live" && midRace && silent < 75_000 + delay * 1000 && feed.status !== "live" && feed.status !== "fallback";
   const isLive = mode === "live" && !stalled && (feed.status === "live" || feed.status === "fallback" || recorded);
   return (
     <Page
@@ -101,6 +104,7 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
         </select>
         <Tabs<View> value={view} onChange={setView}
           items={[{ value: "live", label: "Live" }, { value: "analyse", label: "Analyse" }, { value: "stand", label: "Stand" }, { value: "ploegen", label: "Ploegen" }]} />
+        {mode === "live" && race.sync && <Button onClick={() => setSyncing((x) => !x)} aria-expanded={syncing}><Tv className="size-4" />{delay ? `Tv: ${delay} s later` : "Gelijk met tv"}</Button>}
         <Menu>
           <Button onClick={() => setImporting(true)}><ClipboardPaste className="size-4" />Stand plakken</Button>
           <a href={sourceUrl(track)} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-surface-2"><ExternalLink className="size-4" />Bron openen</a>
@@ -125,6 +129,8 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
         </Card>
       )}
 
+      {syncing && race.sync && <SyncPanel sync={race.sync} total={race.current?.race.lapsTotal ?? null} onClose={() => setSyncing(false)} />}
+
       {!race.current ? (
         <Card className="grid place-items-center gap-3 py-16 text-center">
           <p className="text-ink-2">Nog geen stand voor {track}.</p>
@@ -132,7 +138,7 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
         </Card>
       ) : (
         <WithRail rail={view === "ploegen" ? null : <LiveRail m={race} follow={follow} onToggleFollow={toggleFollow} />}>
-          {(inline) => view === "live" ? <LiveView m={race} follow={follow} onToggleFollow={toggleFollow} live={isLive} inline={inline} />
+          {(inline) => view === "live" ? <LiveView m={race} follow={follow} onToggleFollow={toggleFollow} live={isLive} delay={delay} inline={inline} />
             : view === "analyse" ? <div className="grid gap-4"><Suspense fallback={<Card>Grafieken laden…</Card>}><AnalyseView m={race} followList={followList} /></Suspense>{inline}</div>
             : view === "stand" ? <StandView m={race} follow={follow} onToggleFollow={toggleFollow} />
             : <TeamsView m={race} />}
