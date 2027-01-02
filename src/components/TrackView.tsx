@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RaceModel } from "@/lib/hooks";
 import type { Standing } from "@/lib/schema";
 import { fmtGap } from "@/lib/format";
 import { raceKey } from "@/lib/schema";
+import { advance, expected, fieldPace } from "@/lib/motion";
 import { isOut } from "@/lib/derive";
 import { Card, CardTitle } from "./ui";
 import { GROUP_COLOR } from "./LiveView";
@@ -12,7 +13,7 @@ import { GROUP_COLOR } from "./LiveView";
  *
  * De bron geeft alleen passagetijden op de finishlijn. Positie = (geschatte racetijd nu − laatste
  * passage) / verwachte rondetijd. De racetijd wordt geschat uit de laatst ontvangen passage plus de
- * verstreken tijd sinds die binnenkwam; de verwachte rondetijd is de laatste ronde van de rijder.
+ * verstreken tijd sinds die binnenkwam; de verwachte rondetijd is die van het veld (zie lib/motion).
  * Een rijder die "te laat" is, rijdt langzaam uitlopend door tot zijn volgende passage binnen is.
  *
  * De stippen bewegen buiten React om (requestAnimationFrame): elke stip stuurt zijn snelheid bij naar de
@@ -65,13 +66,6 @@ function useRaceClock(standings: Standing[], race: string) {
   return () => Math.max(...obs.current.offsets) + performance.now() / 1000;
 }
 
-/** Deel van de ronde sinds de laatste passage; voorbij de finish loopt het steeds trager uit, tot hooguit 30% */
-const COAST = 0.3;
-function expected(since: number, lap: number) {
-  const x = Math.max(0, since / lap);
-  return x <= 1 ? x : 1 + COAST * (1 - Math.exp(-(x - 1) / COAST));
-}
-
 function useWidth<T extends Element>() {
   const ref = useRef<T>(null);
   const [w, setW] = useState(600);
@@ -84,7 +78,7 @@ function useWidth<T extends Element>() {
   return [ref, w] as const;
 }
 
-export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Set<number>; live?: boolean }) {
+export const TrackView = memo(function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Set<number>; live?: boolean }) {
   const cur = m.current!;
   const [ref, px] = useWidth<SVGSVGElement>();
   const finished = cur.standings.length > 0 && cur.standings.every((s) => s.finished);
@@ -95,8 +89,8 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
   const riders = useMemo(() => {
     // Het rugnummer bepaalt een kleine, vaste zijwaartse verschuiving zodat stippen niet samenvallen
     // Gelosten en uitstappers horen niet bij de koers; gevolgde rijders blijven staan zolang ze rijden
+    const exp = fieldPace(cur.standings.filter((s) => !isOut(s, cur.standings[0])).map((s) => s.lastLap), avg);
     return cur.standings.filter((s) => !isOut(s, cur.standings[0]) && (m.groupOf.get(s.nr)?.kind !== "gelost" || follow.has(s.nr))).map((s) => {
-      const exp = s.lastLap && s.lastLap > 20 && s.lastLap < 60 ? s.lastLap : avg;
       return { s, exp, lane: ((s.nr % 3) - 1) * 2.2, kind: m.groupOf.get(s.nr)?.kind ?? "achter" };
     });
   }, [cur.standings, avg, m.groupOf, follow]);
@@ -111,6 +105,7 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
   const candidates = riders
     .filter((r) => follow.has(r.s.nr) || m.groups.some((g) => g.members[0]?.nr === r.s.nr && g.lapsDown === 0 && g.members.length > 1))
     .sort((a, b) => Number(follow.has(b.s.nr)) - Number(follow.has(a.s.nr)));
+  const dots = useRef(new Map<number, SVGGElement>());
   const shown = useRef(new Map<number, number>());
   const scene = { riders, candidates, clock, frozen, minDist: fs(14), halfW: W / 2 };
   const sceneRef = useRef(scene);
@@ -122,19 +117,12 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
     const { riders, candidates, clock, frozen, minDist, halfW } = sceneRef.current;
     const now = clock();
     for (const { s, exp, lane } of riders) {
-      const target = s.finished || s.time == null ? 0 : expected(frozen ? 0 : now - s.time, exp);
+      const since = frozen || s.finished || s.time == null ? 0 : now - s.time;
       const old = shown.current.get(s.nr);
-      let pos = target;
-      if (old != null && !frozen) {
-        // Kortste weg over de baan; een groot verschil (na een onderbreking) in één keer overnemen
-        const diff = ((((target - old) % 1) + 1.5) % 1) - 0.5;
-        const pace = (target < 1 ? 1 : 1 - (target - 1) / COAST) / exp;
-        if (Math.abs(diff) < 0.35) pos = old + dt * Math.min(2.5 / exp, Math.max(0, pace + diff * 0.5));
-      }
-      pos %= 1;
+      const pos = old == null || frozen || s.finished ? expected(since, exp) % 1 : advance(old, since, exp, dt);
       shown.current.set(s.nr, pos);
       const p = pointAt(pos * LEN, lane);
-      svg.querySelector(`[data-nr="${s.nr}"]`)?.setAttribute("transform", `translate(${p.x.toFixed(2)} ${p.y.toFixed(2)})`);
+      dots.current.get(s.nr)?.setAttribute("transform", `translate(${p.x.toFixed(2)} ${p.y.toFixed(2)})`);
     }
     // Geen labels die op elkaar vallen: gevolgde rijders eerst, daarna groepskoppen
     const placed: Pt[] = [];
@@ -197,7 +185,7 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
           .map(({ s, kind }) => {
             const f = follow.has(s.nr);
             return (
-              <g key={s.nr} data-nr={s.nr}>
+              <g key={s.nr} data-nr={s.nr} ref={(el) => { if (el) dots.current.set(s.nr, el); else dots.current.delete(s.nr); }}>
                 <title>{`${s.pos}. ${s.name} · ${s.lapsDown ? `−${s.lapsDown} rnd` : s.gap ? fmtGap(s.gap) + " s" : "leider"}`}</title>
                 <circle r={Math.max(f ? 2.8 : 2, fs(f ? 6 : 4.5))} fill={GROUP_COLOR[kind]} stroke={f ? "var(--accent)" : "var(--surface)"} strokeWidth={f ? 1 : 0.5} />
               </g>
@@ -228,4 +216,4 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
       </div>
     </Card>
   );
-}
+});

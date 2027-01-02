@@ -153,10 +153,22 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
     if (!enabled) { setStatus("idle"); return; }
     // "Binnen" = er zijn echt documenten ontvangen; de server kan open zijn en toch niets sturen
     let data = false, done = false;
+    let pending: number | null = null, shownSize = -1;
+    let saved = 0, unsaved: RaceSnapshot | null = null, leader = -1;
     let debounce: ReturnType<typeof setTimeout> | undefined;
     let poll: ReturnType<typeof setTimeout> | undefined;
     const ac = new AbortController();
-    const handle = (snap: RaceSnapshot) => { if (isPreviousRace(snap)) return; setLive(snap); void saveLive(snap).catch(() => {}); };
+    // Opslaan kost op een telefoon meer dan tekenen. Een rijder blijft minstens 20 s op dezelfde ronde, dus elke
+    // 8 s (en vóór elke nieuwe kopronde) mist niets.
+    const store = (s: RaceSnapshot) => { saved = performance.now(); unsaved = null; void saveLive(s).catch(() => {}); };
+    const handle = (snap: RaceSnapshot) => {
+      if (isPreviousRace(snap)) return;
+      setLive(snap);
+      const lap = snap.standings[0]?.laps ?? 0;
+      if (unsaved && lap !== leader) store(unsaved);
+      leader = lap;
+      if (performance.now() - saved > 8000) store(snap); else unsaved = snap;
+    };
 
     setStatus("connecting");
     setError(null);
@@ -173,12 +185,19 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
         clearTimeout(poll);
         setStatus("live");
         setError(null);
+        // Kort bundelen, maar niet wachten tot het stil is: als een peloton passeert komt er seconden lang
+        // elke tiende iets binnen. Alleen zolang de stand nog wordt opgebouwd (rijders erbij) langer wachten.
+        const size = cols.get("stand")?.size ?? 0;
+        const t = performance.now();
+        pending ??= t;
         clearTimeout(debounce);
         debounce = setTimeout(() => {
+          pending = null;
+          shownSize = size;
           setTracks(toTracks(cols));
           const snap = toSnapshot(cols, track);
           if (snap) handle(snap);
-        }, 300);
+        }, Math.max(0, Math.min(250, pending + (size === shownSize ? 600 : 3000) - t)));
       },
     }).start();
 
@@ -202,7 +221,7 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
     waitForData();
     const watchdog = setInterval(() => { if (!data) client.restart(); }, 25_000);
 
-    return () => { done = true; client.stop(); clearTimeout(debounce); clearTimeout(poll); clearInterval(watchdog); ac.abort(); };
+    return () => { done = true; if (unsaved) store(unsaved); client.stop(); clearTimeout(debounce); clearTimeout(poll); clearInterval(watchdog); ac.abort(); };
   }, [track, enabled, pollMs]);
 
   return { status, error, live, tracks };
