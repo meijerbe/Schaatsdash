@@ -212,7 +212,10 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
  * Server-opname (Supabase) van de laatste wedstrijd op deze baan. Bij openen geladen, en elke minuut
  * opnieuw zolang de live-feed loopt, zodat gemiste ronden (bv. van vóór het openen) worden aangevuld.
  */
-function useServerRace(track: string, enabled: boolean, refresh: boolean) {
+// Hapert de livebron, dan is de opname de beste bron: die dan vaker ophalen
+function useServerRace(track: string, enabled: boolean, live: boolean) {
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const [data, setData] = useState<ServerRace | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "ok" | "none" | "error">("idle");
   useEffect(() => {
@@ -222,13 +225,14 @@ function useServerRace(track: string, enabled: boolean, refresh: boolean) {
     const load = () =>
       fetchServerRace(track, ac.signal).then(
         (d) => { setData(d); setStatus(d ? "ok" : "none"); },
-        (e: Error) => { if (e.name !== "AbortError") setStatus("error"); },
+        (e: Error) => { if (e.name !== "AbortError") setStatus((x) => (x === "ok" ? x : "error")); },
       );
     setStatus("loading");
     void load();
-    const t = refresh ? setInterval(load, 60_000) : undefined;
+    let n = 0;
+    const t = setInterval(() => { if (!document.hidden && (!liveRef.current || ++n % 4 === 0)) void load(); }, 15_000);
     return () => { ac.abort(); clearInterval(t); };
-  }, [track, enabled, refresh]);
+  }, [track, enabled]);
   return { data, status };
 }
 
@@ -311,7 +315,7 @@ function fillRace(cur: RaceSnapshot | null, list: RaceSnapshot[]): RaceSnapshot 
   if (!known) return cur;
   const total = known.race.lapsTotal!;
   const lead = Math.max(0, ...cur.standings.map((r) => r.laps));
-  return { ...cur, race: { ...known.race, ...Object.fromEntries(Object.entries(cur.race).filter(([, v]) => v != null && v !== "")), lapsTotal: total, lapsToGo: cur.race.lapsToGo ?? Math.max(0, total - lead) } as RaceSnapshot["race"] };
+  return { ...cur, race: { ...known.race, ...Object.fromEntries(Object.entries(cur.race).filter(([, v]) => v != null && v !== "")), lapsTotal: total, lapsToGo: cur.race.lapsToGo ?? Math.max(0, total - lead), duration: cur.race.duration ?? cur.standings.find((r) => r.laps === lead)?.time ?? null } as RaceSnapshot["race"] };
 }
 
 export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): RaceModel {
