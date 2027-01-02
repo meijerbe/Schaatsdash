@@ -3,9 +3,12 @@
  *
  * Wordt elke minuut aangeroepen door pg_cron (job "schaatsdash-recorder") met header x-recorder-token.
  * Per aanroep: verbind via DDP (Meteor-websocket), kijk welke banen nu een wedstrijd hebben
- * (start −45 min tot +4 uur), abonneer op hun race en stand, en schrijf ±55 s lang elke 3 s weg:
+ * (start −45 min tot +4 uur), abonneer op hun race en stand, en schrijf ±140 s lang elke 2 s weg:
  *   races (metadata), riders, passages (per rijder per ronde), standings (ruwe stand per kopronde).
  * Geen actieve wedstrijd → stopt direct.
+ *
+ * De aanroepen overlappen bewust: bij drukte doet de bron er 20 s tot ruim een minuut over voordat een nieuwe
+ * verbinding gegevens krijgt. Zo loopt er altijd nog een oudere die al warm is. Alle schrijfacties zijn idempotent.
  *
  * Let op: deze Meteor-server stuurt "ready" vóór de documenten; daarom wordt op interval
  * weggeschreven in plaats van op "ready".
@@ -14,8 +17,9 @@ import postgres from "npm:postgres@3.4.5";
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 2 });
 const WS_URL = "wss://livemarathon.schaatsen.nl/websocket";
-const RUN_MS = 54_000;
-const FLUSH_MS = 3_000;
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
+const RUN_MS = 140_000; // grens van de runtime is 150 s
+const FLUSH_MS = 2_000;
 const BEFORE_MS = 45 * 60_000;
 const AFTER_MS = 4 * 3600_000;
 
@@ -52,6 +56,11 @@ Deno.serve(async (req) => {
   // ?track=Breda: neem die baan op, ongeacht het tijdvak (handmatig/test/achteraf vastleggen)
   const forced = new URL(req.url).searchParams.get("track");
   try {
+    if (!forced) {
+      // Meteen antwoorden: pg_net wacht niet zo lang. Het resultaat staat in de functielogs.
+      EdgeRuntime.waitUntil(record(null).then((s) => console.log(JSON.stringify(s)), (e) => console.error(String(e))));
+      return Response.json({ started: true });
+    }
     return Response.json(await record(forced));
   } catch (e) {
     return Response.json({ error: (e as Error).message }, { status: 500 });
@@ -63,6 +72,7 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
     const cols: Cols = new Map();
     const dirty = new Set<string>();
     const active = new Set<string>();
+    const peak = new Map<string, number>(); // verste kopronde die al is opgeslagen
     const fresh = new Set<string>(); // race_keys waarvan de stand aantoonbaar niet meer van de vorige race is
     const stats = { tracks: [] as string[], passages: 0, flushes: 0, errors: [] as string[] };
     let subId = 0;
@@ -178,8 +188,15 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
         ]);
         const old = new Set([...ridden((prev?.stand ?? []) as Doc[]), ...(JSON.parse(skipped?.value ?? "[]") as string[])]);
         if (ridden(docs).some((x) => old.has(x))) return;
+        const [top] = await sql`select max(leader_lap) as lap from schaatsdash.standings where race_key = ${raceKey}`;
+        peak.set(raceKey, Number(top?.lap ?? 0));
         fresh.add(raceKey);
       }
+
+      // Bij een storing maakt de bron de stand soms leeg midden in de race: niet opslaan
+      const lead = Math.max(0, ...docs.map((d) => n(d.AantalRonden) ?? 0));
+      if ((peak.get(raceKey) ?? 0) >= 10 && lead < peak.get(raceKey)! - 3) return;
+      peak.set(raceKey, Math.max(lead, peak.get(raceKey) ?? 0));
 
       await sql`
         insert into schaatsdash.races ${sql({
@@ -220,7 +237,8 @@ function record(forced: string | null): Promise<Record<string, unknown>> {
       const data = { tracks: info, races: race ?? null, stand: docs };
       await sql`
         insert into schaatsdash.standings ${sql({ race_key: raceKey, leader_lap: leaderLap, captured_at: new Date().toISOString(), data: sql.json(data) })}
-        on conflict (race_key, leader_lap) do update set captured_at = excluded.captured_at, data = excluded.data`;
+        on conflict (race_key, leader_lap) do update set captured_at = excluded.captured_at, data = excluded.data
+          where jsonb_array_length(excluded.data -> 'stand') >= jsonb_array_length(standings.data -> 'stand')`;
     }
 
     const flushTimer = setInterval(() => {

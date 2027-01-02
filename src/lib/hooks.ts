@@ -204,7 +204,7 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
     // Blijft data uit, dan via de server proberen, terwijl de websocket op de achtergrond blijft herproberen
     function waitForData() {
       clearTimeout(poll);
-      poll = setTimeout(tick, 10_000);
+      poll = setTimeout(tick, 15_000);
     }
     async function tick() {
       if (data || done) return;
@@ -216,10 +216,10 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
       } catch (e) {
         if (!data && !done) { setStatus("error"); setError((e as Error).message); }
       }
-      if (!data && !done) poll = setTimeout(tick, ok ? pollMs : 15_000);
+      if (!data && !done) poll = setTimeout(tick, ok ? pollMs : 45_000);
     }
     waitForData();
-    const watchdog = setInterval(() => { if (!data) client.restart(); }, 25_000);
+    const watchdog = setInterval(() => { if (!data) client.restart(); }, 90_000);
 
     return () => { done = true; if (unsaved) store(unsaved); client.stop(); clearTimeout(debounce); clearTimeout(poll); clearInterval(watchdog); ac.abort(); };
   }, [track, enabled, pollMs]);
@@ -232,9 +232,10 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
  * opnieuw zolang de live-feed loopt, zodat gemiste ronden (bv. van vóór het openen) worden aangevuld.
  */
 // Hapert de livebron, dan is de opname de beste bron: die dan vaker ophalen
-function useServerRace(track: string, enabled: boolean, live: boolean) {
-  const liveRef = useRef(live);
-  liveRef.current = live;
+function useServerRace(track: string, enabled: boolean, live: boolean, updated?: string) {
+  const fresh = useRef(() => false);
+  // Live, en minder dan 10 s geleden nog iets ontvangen
+  fresh.current = () => live && !!updated && Date.now() - Date.parse(updated) < 10_000;
   const [data, setData] = useState<ServerRace | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "ok" | "none" | "error">("idle");
   useEffect(() => {
@@ -249,7 +250,7 @@ function useServerRace(track: string, enabled: boolean, live: boolean) {
     setStatus("loading");
     void load();
     let n = 0;
-    const t = setInterval(() => { if (!document.hidden && (!liveRef.current || ++n % 10 === 0)) void load(); }, 6_000);
+    const t = setInterval(() => { if (!document.hidden && (!fresh.current() || ++n % 12 === 0)) void load(); }, 5_000);
     return () => { ac.abort(); clearInterval(t); };
   }, [track, enabled]);
   return { data, status };
@@ -257,7 +258,7 @@ function useServerRace(track: string, enabled: boolean, live: boolean) {
 
 export function useRace(track: string, mode: Mode, pollMs: number) {
   const feed = useLiveFeed(track, mode === "live", pollMs);
-  const server = useServerRace(track, mode === "live", feed.status === "live" || feed.status === "fallback");
+  const server = useServerRace(track, mode === "live", (feed.status === "live" || feed.status === "fallback") && !!feed.live, feed.live?.capturedAt);
 
   const stored = useLiveQuery(
     async () => {
@@ -273,8 +274,8 @@ export function useRace(track: string, mode: Mode, pollMs: number) {
     // Standen van vóór de ondersteuning van letternummers (NaN) zijn onbruikbaar
     const all = (stored ?? []).map((s) => s.data).filter((s) => s.standings.every((r) => Number.isFinite(r.nr)));
     if (server.data) all.push(server.data.snapshot);
-    all.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
     if (feed.live) all.push(feed.live);
+    all.sort((a, b) => Date.parse(a.capturedAt) - Date.parse(b.capturedAt));
     if (!all.length) return [];
     // Alleen de meest recente wedstrijd op deze baan
     const key = raceKey(all[all.length - 1].race);
