@@ -6,7 +6,7 @@ import {
 import { ArrowDownUp, Download, Star } from "lucide-react";
 import type { RaceModel } from "@/lib/hooks";
 import type { Standing } from "@/lib/schema";
-import { cn, fmtGap, fmtTime } from "@/lib/format";
+import { bib, cn, fmtGap, fmtTime } from "@/lib/format";
 import { Button, Card, Delta } from "./ui";
 import { GROUP_COLOR } from "./LiveView";
 
@@ -45,7 +45,7 @@ export function StandView({ m, follow, onToggleFollow }: {
       }),
       col.accessor("pos", { header: "Pl" }),
       col.accessor("delta", { header: "±", cell: (c) => <Delta value={c.getValue()} /> }),
-      col.accessor("nr", { header: "Nr" }),
+      col.accessor("nr", { header: "Nr", cell: (c) => bib(c.getValue()) }),
       col.accessor("name", {
         header: "Naam",
         cell: (c) => (
@@ -146,7 +146,7 @@ function exportCsv(m: RaceModel) {
   const head = "capturedAt,track,pos,nr,name,sponsor,laps,time_s,gap_s,laps_down,diff_ahead_s,last_lap_s,best_lap_s,points";
   const lines = m.snapshots.flatMap((s) =>
     s.standings.map((r) =>
-      [s.capturedAt, s.race.track, r.pos, r.nr, `"${r.name}"`, `"${m.sponsorOf.get(r.nr) ?? ""}"`, r.laps, r.time ?? "", r.gap ?? "", r.lapsDown, r.diffAhead ?? "", r.lastLap ?? "", r.best ?? "", r.points ?? ""].join(","),
+      [s.capturedAt, s.race.track, r.pos, bib(r.nr), `"${r.name}"`, `"${m.sponsorOf.get(r.nr) ?? ""}"`, r.laps, r.time ?? "", r.gap ?? "", r.lapsDown, r.diffAhead ?? "", r.lastLap ?? "", r.best ?? "", r.points ?? ""].join(","),
     ),
   );
   download(`${slug(m)}.csv`, [head, ...lines].join("\n"), "text/csv");

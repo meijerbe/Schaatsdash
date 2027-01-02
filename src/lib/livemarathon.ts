@@ -1,4 +1,4 @@
-import { parseTime } from "./format.js";
+import { bibNr, parseTime } from "./format.js";
 import type { RaceSnapshot, Standing } from "./schema";
 
 /**
@@ -140,6 +140,9 @@ export function toSnapshot(cols: Collections, track: string): RaceSnapshot | nul
       (n(b.Meter) ?? 0) - (n(a.Meter) ?? 0) ||
       (n(a.TijdSort) ?? Infinity) - (n(b.TijdSort) ?? Infinity),
   );
+  // Zonder leesbaar nummer toch een eigen nummer, anders vallen rijders samen
+  const nrs = new Map(docs.map((d) => d._id).sort().map((id, i) => [id, 9000 + i]));
+  const nrOf = (d: Doc) => bibNr(d.Shownummer) ?? bibNr(d.Beennummer) ?? nrs.get(d._id)!;
   const maxLaps = n(docs[0]?.AantalRonden) ?? 0;
   const leaderMs = n(docs[0]?.TijdSort);
 
@@ -153,7 +156,7 @@ export function toSnapshot(cols: Collections, track: string): RaceSnapshot | nul
     const d2 = prev && n(prev.AantalRonden) === laps && ms != null && prevMs != null ? (ms - prevMs) / 1000 : null;
     return {
       pos: i + 1,
-      nr: n(d.Shownummer) ?? n(d.Beennummer) ?? 0,
+      nr: nrOf(d),
       name: String(d.Naam ?? ""),
       laps,
       time: ms != null ? ms / 1000 : parseTime(str(d.Tijd)),
@@ -170,7 +173,7 @@ export function toSnapshot(cols: Collections, track: string): RaceSnapshot | nul
   });
 
   const raceDate = date(info?.datumTijd);
-  const fastestNr = n(race?.SnelsteRondeBeennummer);
+  const fastestNr = bibNr(race?.SnelsteRondeBeennummer);
   return {
     capturedAt: new Date().toISOString(),
     source: "live",
@@ -186,7 +189,7 @@ export function toSnapshot(cols: Collections, track: string): RaceSnapshot | nul
       lapLength: n(race?.RondeLengte),
     },
     standings,
-    riders: docs.map((d) => ({ nr: n(d.Shownummer) ?? 0, name: String(d.Naam ?? ""), sponsor: str(d.Sponsor) })),
+    riders: docs.map((d) => ({ nr: nrOf(d), name: String(d.Naam ?? ""), sponsor: str(d.Sponsor) })),
     stats: {
       avgLap: parseTime(str(race?.GemiddeldeRondeTijd)),
       fastestLap:

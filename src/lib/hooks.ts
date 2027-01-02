@@ -229,7 +229,8 @@ export function useRace(track: string, mode: Mode, pollMs: number) {
 
   const snapshots: RaceSnapshot[] = useMemo(() => {
     if (mode === "demo") return track === "Breda" ? BREDA_DEMO : [];
-    const all = (stored ?? []).map((s) => s.data);
+    // Standen van vóór de ondersteuning van letternummers (NaN) zijn onbruikbaar
+    const all = (stored ?? []).map((s) => s.data).filter((s) => s.standings.every((r) => Number.isFinite(r.nr)));
     if (server.data) all.push(server.data.snapshot);
     all.sort((a, b) => a.capturedAt.localeCompare(b.capturedAt));
     if (feed.live) all.push(feed.live);

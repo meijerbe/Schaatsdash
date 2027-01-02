@@ -4,7 +4,7 @@ import {
 } from "recharts";
 import type { RaceModel } from "@/lib/hooks";
 import { frontLead, gapByLap, lapTempo } from "@/lib/derive";
-import { fmtGap, fmtTime, kmh } from "@/lib/format";
+import { bib, fmtGap, fmtTime, kmh } from "@/lib/format";
 import { Card, CardTitle } from "./ui";
 import { GROUP_COLOR } from "./LiveView";
 import { KopwerkCard } from "./KopwerkCard";
@@ -21,7 +21,7 @@ export function AnalyseView({ m, followList, teamLabel = "Ploeg" }: { m: RaceMod
   const leaderLaps = cur.standings[0]?.laps;
   const gapRows = cur.standings
     .filter((s) => s.laps === leaderLaps)
-    .map((s) => ({ ...s, label: `${s.nr} ${s.name.split(" ").slice(1).join(" ") || s.name}`, gapv: s.gap ?? 0, kind: m.groupOf.get(s.nr)?.kind ?? "achter" }));
+    .map((s) => ({ ...s, label: `${bib(s.nr)} ${s.name.split(" ").slice(1).join(" ") || s.name}`, gapv: s.gap ?? 0, kind: m.groupOf.get(s.nr)?.kind ?? "achter" }));
 
   const lapRows = cur.standings
     .filter((s) => s.lastLap != null)

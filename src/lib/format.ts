@@ -34,3 +34,13 @@ export function kmh(lapSec: number | null | undefined, lapMeters = 400): number 
 export function cn(...c: (string | false | null | undefined)[]): string {
   return c.filter(Boolean).join(" ");
 }
+
+/**
+ * Startnummers kunnen een letter hebben ("B98" naast "98", bv. bij een NK met twee divisies).
+ * Intern blijft het één geheel getal: letterwaarde × 10000 + nummer. `bib` maakt er weer tekst van.
+ */
+export function bibNr(v: unknown): number | null {
+  const m = String(v ?? "").trim().match(/^([A-Za-z])?\s*0*(\d{1,4})$/);
+  return m ? (m[1] ? (m[1].toUpperCase().charCodeAt(0) - 64) * 10000 : 0) + Number(m[2]) : null;
+}
+export const bib = (nr: number) => (nr >= 10000 ? String.fromCharCode(64 + Math.floor(nr / 10000)) + (nr % 10000) : String(nr));

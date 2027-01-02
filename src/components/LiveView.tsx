@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Star } from "lucide-react";
 import type { RaceModel } from "@/lib/hooks";
 import type { GroupKind, RaceGroup } from "@/lib/derive";
-import { cn, fmtGap, fmtTime, kmh } from "@/lib/format";
+import { bib, cn, fmtGap, fmtTime, kmh } from "@/lib/format";
 import { Card, CardTitle, Delta } from "./ui";
 import { RailBlock } from "./Shell";
 import { TrackView } from "./TrackView";
@@ -202,7 +202,7 @@ function GroupRow({ g, follow, onToggleFollow, posDelta }: {
             )}
             title={`${r.pos}. ${r.name}`}
           >
-            <span className="tabular text-xs text-ink-2">{r.nr}</span>
+            <span className="tabular text-xs text-ink-2">{bib(r.nr)}</span>
             {surname(r.name)}
             {r.breakaway ? <span className="rounded bg-accent px-1 text-[10px] font-bold text-white" title="Officiële uitloper (jury)">U{r.breakaway}</span> : null}
             {(posDelta.get(r.nr) ?? 0) !== 0 && <Delta value={posDelta.get(r.nr)} />}

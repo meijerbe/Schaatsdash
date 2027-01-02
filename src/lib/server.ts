@@ -41,8 +41,11 @@ export async function fetchServerRace(track: string, signal?: AbortSignal): Prom
   if (!snap) return null;
   const snapshot: RaceSnapshot = { ...snap, capturedAt: body.standing.captured_at };
   const key = raceKey(snapshot.race);
+  // De opname gaf nummers met een letter een vervangend nummer vanaf 9000: koppel die op naam
+  const byName = new Map(snapshot.standings.map((s) => [s.name, s.nr]));
+  const known = new Map(body.riders.map((r) => [r.nr, (r.nr >= 9000 && byName.get(r.name ?? "")) || r.nr]));
   const passages: Passage[] = body.passages.map((p) => ({
-    raceKey: key, nr: p.nr, lap: p.lap, time: p.time_s, lapTime: p.lap_s, pos: p.pos ?? 0,
+    raceKey: key, nr: known.get(p.nr) ?? p.nr, lap: p.lap, time: p.time_s, lapTime: p.lap_s, pos: p.pos ?? 0,
   }));
   return { snapshot, passages, startsAt: body.race.starts_at };
 }

@@ -18,7 +18,22 @@ export interface RaceGroup {
  * Een minimum gat (s) kan extra breuken forceren als de bron geen verschil invult.
  */
 export function deriveGroups(standings: Standing[], minGap = 1.0): RaceGroup[] {
-  const rows = [...standings].sort((a, b) => a.pos - b.pos);
+  const sorted = [...standings].sort((a, b) => a.pos - b.pos);
+  const out = sorted.filter((r) => isOut(r, sorted[0]));
+  const rows = sorted.filter((r) => !isOut(r, sorted[0]));
+  const groups = groupRows(rows, minGap);
+  if (out.length) groups.push({ id: groups.length, kind: "gelost", label: `Uit koers (${out.length})`, members: out, lapsDown: out[0].lapsDown, gap: null });
+  return groups;
+}
+
+/** Uitgestapt: minstens twee ronden achter én al ruim twee ronden niet meer langsgekomen. */
+export function isOut(r: Standing, leader: Standing | undefined) {
+  if (!leader || leader.time == null || r.time == null || r.lapsDown < 2) return false;
+  return leader.time - r.time > Math.max(90, 2.5 * (leader.lastLap ?? 0));
+}
+
+function groupRows(rows: Standing[], minGap: number): RaceGroup[] {
+  if (!rows.length) return [];
   const raw: Standing[][] = [];
   rows.forEach((r, i) => {
     const prev = rows[i - 1];
@@ -212,7 +227,9 @@ export function correctGaps(standings: Standing[], history?: Map<number, LapPoin
     const down = leader.laps - s.laps;
     // Echte ronde-achterstand: hoeveel volle rondetijden zit hij achter de leider?
     // Alleen als hij ook binnen ~een ronde weer langs moet komen (anders is hij gestopt of echt gedubbeld)
-    const lapsDown = down === 1 && raw >= 0 && raw < lt * 0.9 && latest - s.time < lt * 1.2 ? 0 : down;
+    // Gedubbelden lopen hooguit één passage achter op de teller, dus nooit meer dan één ronde corrigeren.
+    const riding = raw >= 0 && latest - s.time < lt * 1.2;
+    const lapsDown = down > 0 && riding ? Math.min(down, Math.max(down - 1, Math.floor(raw / lt + 0.1))) : down;
     const est = lapsDown ? lapsDown * 1000 + raw : raw;
     return { ...s, lapsDown, gap: lapsDown ? null : Math.max(0, +raw.toFixed(3)), est };
   });

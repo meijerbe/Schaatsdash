@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { RaceModel } from "@/lib/hooks";
 import type { Standing } from "@/lib/schema";
 import { fmtGap } from "@/lib/format";
+import { isOut } from "@/lib/derive";
 import { Card, CardTitle } from "./ui";
 import { GROUP_COLOR } from "./LiveView";
 
@@ -82,7 +83,7 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
 
   const riders = useMemo(() => {
     // Volgorde binnen een pakket bepaalt een kleine zijwaartse verschuiving zodat stippen niet samenvallen
-    return cur.standings.map((s, i) => {
+    return cur.standings.filter((s) => !isOut(s, cur.standings[0])).map((s, i) => {
       const exp = s.lastLap && s.lastLap > 20 && s.lastLap < 60 ? s.lastLap : avg;
       const since = s.time != null ? clock - s.time : 0;
       const frac = s.finished ? 0 : Math.min(0.985, Math.max(0, since / exp));
