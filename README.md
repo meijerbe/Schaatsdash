@@ -186,3 +186,8 @@ vergelijkbare rijders (de 7 dichtstbijzijnde PR/eindtijden, geschaald naar dezel
 - Kaarten zijn containers: gebruik `@lg:`/`@4xl:` in plaats van `lg:`, zodat de indeling klopt met en zonder zijbalk.
 - Kleuren en letter (Archivo, smal gezet voor cijfers en koppen) staan in `index.css`. Oranje is alleen voor actief of gevolgd. Wit/rood bandje = binnen-/buitenbaan.
 - Lange uitleg gaat in `Note` (dichtgeklapt).
+
+### Startnummers en uitstappers
+
+- Nummers met een letter (B98 naast 98) zijn intern `letter × 10000 + nummer`; `bib()` toont ze weer. De opname bewaart ze als 9000+; `server.ts` koppelt die op naam.
+- `isOut` (derive.ts): minstens twee ronden achter en ruim twee ronden niet langsgekomen = "Uit koers". Gelosten en uitstappers staan niet op de baan of in de rondetijdgrafiek, tenzij gevolgd en nog in koers.

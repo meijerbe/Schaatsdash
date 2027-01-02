@@ -18,13 +18,12 @@ function Tip({ children }: { children: React.ReactNode }) {
 
 export function AnalyseView({ m, followList, teamLabel = "Ploeg" }: { m: RaceModel; followList: number[]; teamLabel?: string }) {
   const cur = m.current!;
-  const leaderLaps = cur.standings[0]?.laps;
   const gapRows = cur.standings
-    .filter((s) => s.laps === leaderLaps)
+    .filter((s) => s.lapsDown === 0)
     .map((s) => ({ ...s, label: `${bib(s.nr)} ${s.name.split(" ").slice(1).join(" ") || s.name}`, gapv: s.gap ?? 0, kind: m.groupOf.get(s.nr)?.kind ?? "achter" }));
 
   const lapRows = cur.standings
-    .filter((s) => s.lastLap != null)
+    .filter((s) => s.lastLap != null && (m.groupOf.get(s.nr)?.kind !== "gelost" || followList.includes(s.nr)))
     .map((s) => ({ pos: s.pos, lap: s.lastLap!, name: s.name, nr: s.nr, followed: followList.includes(s.nr) }));
 
   const tempo = lapTempo(m.history);

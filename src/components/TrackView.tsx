@@ -83,13 +83,14 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
 
   const riders = useMemo(() => {
     // Volgorde binnen een pakket bepaalt een kleine zijwaartse verschuiving zodat stippen niet samenvallen
-    return cur.standings.filter((s) => !isOut(s, cur.standings[0])).map((s, i) => {
+    // Gelosten en uitstappers horen niet bij de koers; gevolgde rijders blijven staan zolang ze rijden
+    return cur.standings.filter((s) => !isOut(s, cur.standings[0]) && (m.groupOf.get(s.nr)?.kind !== "gelost" || follow.has(s.nr))).map((s, i) => {
       const exp = s.lastLap && s.lastLap > 20 && s.lastLap < 60 ? s.lastLap : avg;
       const since = s.time != null ? clock - s.time : 0;
       const frac = s.finished ? 0 : Math.min(0.985, Math.max(0, since / exp));
       return { s, frac, lane: ((i % 3) - 1) * 2.2, kind: m.groupOf.get(s.nr)?.kind ?? "achter" };
     });
-  }, [cur.standings, clock, avg, m.groupOf]);
+  }, [cur.standings, clock, avg, m.groupOf, follow]);
 
   const W = STRAIGHT + 2 * R + 70, H = 2 * R + 34;
   /** Tekstmaat in schermpixels, onafhankelijk van de schaal van de tekening */
@@ -162,7 +163,7 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
           .map((k) => (
             <span key={k} className="inline-flex items-center gap-1.5">
               <span className="size-2.5 rounded-full" style={{ background: GROUP_COLOR[k] }} />
-              {{ kop: "Kop", achtervolging: "Achtervolging", peloton: "Peloton", achter: "Achter / gelost" }[k]}
+              {{ kop: "Kop", achtervolging: "Achtervolging", peloton: "Peloton", achter: riders.some((r) => r.kind === "gelost") ? "Achter / gelost" : "Achter" }[k]}
             </span>
           ))}
         <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full border-2 border-accent" />gevolgd</span>

@@ -4,6 +4,7 @@ import type { RaceModel } from "@/lib/hooks";
 import type { GroupKind, RaceGroup } from "@/lib/derive";
 import { bib, cn, fmtGap, fmtTime, kmh } from "@/lib/format";
 import { Card, CardTitle, Delta } from "./ui";
+import { isOut } from "@/lib/derive";
 import { RailBlock } from "./Shell";
 import { TrackView } from "./TrackView";
 
@@ -61,7 +62,7 @@ export function LiveRail({ m, follow, onToggleFollow }: Omit<Props, "live">) {
           <Stat label="Snelste ronde" value={fmtTime(cur.stats.fastestLap?.time)}
             sub={cur.stats.fastestLap ? `${nameOf(m, cur.stats.fastestLap.nr)}, ronde ${cur.stats.fastestLap.lap ?? "?"}` : undefined} />
           <Stat label="Gestart" value={String(cur.stats.started ?? cur.standings.length)} />
-          <Stat label="Actief" value={String(cur.stats.active ?? "–")} />
+          <Stat label="Actief" value={String(cur.standings.filter((s) => !isOut(s, cur.standings[0])).length)} />
         </dl>
       </RailBlock>
     </>
