@@ -5,6 +5,7 @@ import { fetchLive } from "./source";
 import { fetchServerRace, type ServerRace } from "./server";
 import { DdpClient, toSnapshot, toTracks } from "./livemarathon";
 import { correctGaps, deriveGroups, deriveLapHistory, deriveTeams, type LapPoint, type RaceGroup } from "./derive";
+import { shortNames } from "./format";
 import { raceKey, type RaceSnapshot } from "./schema";
 import { BREDA_DEMO } from "@/data/breda-demo";
 
@@ -130,6 +131,8 @@ export interface RaceModel {
   teams: ReturnType<typeof deriveTeams>;
   history: Map<number, LapPoint[]>;
   sponsorOf: Map<number, string | null>;
+  /** Achternaam, met voorletter als er naamgenoten meedoen */
+  shortOf: Map<number, string>;
   groupOf: Map<number, RaceGroup>;
   /** Positiewinst t.o.v. de stand een kopronde eerder (positief = gestegen) */
   posDelta: Map<number, number>;
@@ -296,7 +299,7 @@ export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): Race
   });
 
   return {
-    snapshots, current, previous, groups, groupOf, sponsorOf, posDelta, history,
+    snapshots, current, previous, groups, groupOf, shortOf: shortNames(current?.standings ?? []), sponsorOf, posDelta, history,
     teams: current ? deriveTeams(current.standings, riders, groups) : [],
   };
 }

@@ -44,3 +44,16 @@ export function bibNr(v: unknown): number | null {
   return m ? (m[1] ? (m[1].toUpperCase().charCodeAt(0) - 64) * 10000 : 0) + Number(m[2]) : null;
 }
 export const bib = (nr: number) => (nr >= 10000 ? String.fromCharCode(64 + Math.floor(nr / 10000)) + (nr % 10000) : String(nr));
+
+const surname = (n: string) => {
+  const parts = n.split(" ");
+  const i = parts.findIndex((p, idx) => idx > 0 && /^[a-z]/.test(p)); // tussenvoegsel
+  return (i > 0 ? parts.slice(i) : parts.slice(-1)).join(" ");
+};
+/** Achternaam per rijder; bij naamgenoten met voorletter, en bij gelijke voorletter de volle naam. */
+export function shortNames(riders: { nr: number; name: string }[]): Map<number, string> {
+  const initial = (n: string) => `${n[0]}. ${surname(n)}`;
+  const count = (f: (n: string) => string) => { const c = new Map<string, number>(); riders.forEach((r) => c.set(f(r.name), (c.get(f(r.name)) ?? 0) + 1)); return c; };
+  const a = count(surname), b = count(initial);
+  return new Map(riders.map((r) => [r.nr, a.get(surname(r.name)) === 1 ? surname(r.name) : b.get(initial(r.name)) === 1 ? initial(r.name) : r.name]));
+}

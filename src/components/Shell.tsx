@@ -104,12 +104,12 @@ export function Page({ title, meta, actions, children, foot }: { title: ReactNod
   useEffect(() => { document.title = typeof title === "string" ? `${title} | Schaatsdash` : "Schaatsdash"; }, [title]);
   return (
     <main className="mx-auto grid max-w-[1800px] grid-cols-[minmax(0,1fr)] gap-4 px-3 py-4 sm:px-6 lg:py-5">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <header className="flex flex-wrap xl:flex-nowrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold leading-tight text-balance">{title}</h1>
           {meta && <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2">{meta}</div>}
         </div>
-        {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex max-w-full flex-wrap items-center gap-2 xl:shrink-0">{actions}</div>}
       </header>
       {children}
       {foot && <footer className="text-xs text-ink-2">{foot}</footer>}

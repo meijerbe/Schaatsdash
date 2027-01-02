@@ -151,7 +151,7 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
             <g key={`l${s.nr}`} pointerEvents="none">
               <line x1={p.x} y1={p.y} x2={out.x} y2={out.y} stroke="var(--text-2)" strokeWidth={0.3} />
               <text x={out.x} y={out.y} textAnchor={out.x > 5 ? "start" : out.x < -5 ? "end" : "middle"} dominantBaseline="middle" fontSize={fs(12)} fontWeight={f ? 700 : 500} fill={f ? "var(--accent)" : "var(--text)"}>
-                {s.name.split(" ").slice(-1)[0]}
+                {m.shortOf.get(s.nr) ?? s.name}
               </text>
             </g>
           );

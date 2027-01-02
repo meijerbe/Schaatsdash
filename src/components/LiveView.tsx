@@ -16,11 +16,6 @@ export const GROUP_COLOR: Record<GroupKind, string> = {
   gelost: "var(--series-4)",
 };
 
-const surname = (n: string) => {
-  const parts = n.split(" ");
-  const i = parts.findIndex((p, idx) => idx > 0 && /^[a-z]/.test(p)); // tussenvoegsel
-  return (i > 0 ? parts.slice(i) : parts.slice(-1)).join(" ");
-};
 
 interface Props {
   m: RaceModel;
@@ -41,7 +36,7 @@ export function LiveView({ m, follow, onToggleFollow, live = true, inline }: Pro
         <CardTitle right={<span className="text-xs text-ink-2">Tik op een rijder om te volgen</span>}>Koerssituatie</CardTitle>
         <GapStrip groups={m.groups} follow={follow} />
         <div className="mt-3 grid gap-2">
-          {m.groups.map((g) => <GroupRow key={g.id} g={g} follow={follow} onToggleFollow={onToggleFollow} posDelta={m.posDelta} />)}
+          {m.groups.map((g) => <GroupRow key={g.id} g={g} follow={follow} onToggleFollow={onToggleFollow} posDelta={m.posDelta} names={m.shortOf} />)}
         </div>
       </Card>
     </div>
@@ -104,7 +99,7 @@ function RaceHero({ m }: { m: RaceModel }) {
           <span className="text-xs text-ink-2">Duur</span>
           <span className="text-xs text-ink-2">Leider</span>
           <span className="tabular text-2xl font-semibold">{fmtTime(r.duration, 0)}</span>
-          <span className="text-2xl font-semibold">{surname(m.current!.standings[0]?.name ?? "–")}</span>
+          <span className="text-2xl font-semibold">{m.shortOf.get(m.current!.standings[0]?.nr) ?? "–"}</span>
         </div>
       </div>
       <div className="mt-4 h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
@@ -178,8 +173,8 @@ function lapRange(g: RaceGroup, base = 0) {
   return lo === hi ? `−${lo} rnd` : `−${lo} tot −${hi} rnd`;
 }
 
-function GroupRow({ g, follow, onToggleFollow, posDelta }: {
-  g: RaceGroup; follow: Set<number>; onToggleFollow: (nr: number) => void; posDelta: Map<number, number>;
+function GroupRow({ g, follow, onToggleFollow, posDelta, names }: {
+  g: RaceGroup; follow: Set<number>; onToggleFollow: (nr: number) => void; posDelta: Map<number, number>; names: Map<number, string>;
 }) {
   return (
     <div className="rounded-xl border border-line p-3">
@@ -204,7 +199,7 @@ function GroupRow({ g, follow, onToggleFollow, posDelta }: {
             title={`${r.pos}. ${r.name}`}
           >
             <span className="tabular text-xs text-ink-2">{bib(r.nr)}</span>
-            {surname(r.name)}
+            {names.get(r.nr) ?? r.name}
             {r.breakaway ? <span className="rounded bg-accent px-1 text-[10px] font-bold text-white" title="Officiële uitloper (jury)">U{r.breakaway}</span> : null}
             {(posDelta.get(r.nr) ?? 0) !== 0 && <Delta value={posDelta.get(r.nr)} />}
           </button>
