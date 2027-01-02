@@ -199,15 +199,18 @@ export function frontLead(history: Map<number, LapPoint[]>, minGap = 1) {
     ts.sort((a, b) => a - b);
 
     if (prev.voorsprong > 10) {
-      // De kopgroep is al weg: splits op het grootste gat. Aan beide kanten genoeg rijders, zodat één
-      // foute tijd of een losse achterblijver niet als groep telt
+      // De kopgroep is al weg: zoek de grote gaten (≥5 s) met aan beide kanten genoeg rijders, zodat één foute
+      // tijd of losse achterblijver niet telt, en neem het gat dat het best aansluit op de vorige ronde
       const min = Math.min(3, prev.size);
-      let cut = 0;
-      for (let i = min; i <= ts.length - 3; i++) if (!cut || ts[i] - ts[i - 1] > ts[cut] - ts[cut - 1]) cut = i;
-      if (cut && ts[cut] - ts[cut - 1] >= 5) {
-        const voorsprong = +(largest(split(ts.slice(cut)))[0] - largest(split(ts.slice(0, cut)))[0]).toFixed(2);
-        out.push({ lap, voorsprong, kopgroep: cut });
-        prev = { voorsprong, size: cut };
+      let best: { voorsprong: number; size: number } | null = null;
+      for (let i = min; i <= ts.length - 3; i++) {
+        if (ts[i] - ts[i - 1] < 5) continue;
+        const voorsprong = +(largest(split(ts.slice(i)))[0] - largest(split(ts.slice(0, i)))[0]).toFixed(2);
+        if (!best || Math.abs(voorsprong - prev.voorsprong) < Math.abs(best.voorsprong - prev.voorsprong)) best = { voorsprong, size: i };
+      }
+      if (best) {
+        out.push({ lap, voorsprong: best.voorsprong, kopgroep: best.size });
+        prev = best;
         continue;
       }
       // Alleen de koplopers zijn langs (of er rijdt niemand meer achter): geen voorsprong te bepalen
