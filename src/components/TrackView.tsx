@@ -112,14 +112,14 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
     .filter((r) => follow.has(r.s.nr) || m.groups.some((g) => g.members[0]?.nr === r.s.nr && g.lapsDown === 0 && g.members.length > 1))
     .sort((a, b) => Number(follow.has(b.s.nr)) - Number(follow.has(a.s.nr)));
   const shown = useRef(new Map<number, number>());
-  const scene = { riders, candidates, clock, frozen, minDist: fs(14) };
+  const scene = { riders, candidates, clock, frozen, minDist: fs(14), halfW: W / 2 };
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
 
   const draw = useRef((dt: number) => {
     const svg = ref.current;
     if (!svg) return;
-    const { riders, candidates, clock, frozen, minDist } = sceneRef.current;
+    const { riders, candidates, clock, frozen, minDist, halfW } = sceneRef.current;
     const now = clock();
     for (const { s, exp, lane } of riders) {
       const target = s.finished || s.time == null ? 0 : expected(frozen ? 0 : now - s.time, exp);
@@ -149,7 +149,9 @@ export function TrackView({ m, follow, live = true }: { m: RaceModel; follow: Se
       placed.push(out);
       const line = g.firstElementChild!, text = g.lastElementChild!;
       for (const [k, v] of [["x1", p.x], ["y1", p.y], ["x2", out.x], ["y2", out.y]] as const) line.setAttribute(k, v.toFixed(2));
-      text.setAttribute("x", out.x.toFixed(2));
+      // Lange namen binnen de tekening houden
+      const room = halfW - (text as SVGTextElement).getComputedTextLength() - 1;
+      text.setAttribute("x", (out.x > 5 ? Math.min(out.x, room) : out.x < -5 ? Math.max(out.x, -room) : out.x).toFixed(2));
       text.setAttribute("y", out.y.toFixed(2));
       text.setAttribute("text-anchor", out.x > 5 ? "start" : out.x < -5 ? "end" : "middle");
     }
