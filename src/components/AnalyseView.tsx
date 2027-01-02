@@ -161,7 +161,7 @@ export function AnalyseView({ m, followList, teamLabel = "Ploeg" }: { m: RaceMod
                 </LineChart>
               </ResponsiveContainer>
             </div>
-            <p className="mt-1 text-xs text-ink-2">Gat tussen de eerste passage en de kop van het peloton: de grootste groep achter de koplopers. Nul als minstens de helft vooraan zit. Een rondevoorsprong toont zich als ±30 s.</p>
+            <p className="mt-1 text-xs text-ink-2">Gat tussen de eerste passage en de kop van het peloton: de grootste groep achter de koplopers. Nul als het peloton zelf vooraan zit. Een rondevoorsprong toont zich als ±30 s.</p>
           </>
         )}
       </Card>

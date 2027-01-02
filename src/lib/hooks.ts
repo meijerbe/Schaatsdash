@@ -290,7 +290,8 @@ function completeStand(list: RaceSnapshot[], history: Map<number, LapPoint[]>): 
   if (!last) return null;
   const top = (s: RaceSnapshot) => Math.max(0, ...s.standings.map((r) => r.laps));
   const far = Math.max(...list.map(top));
-  if (top(last) >= far - 1 && last.standings.every((r) => r.laps >= (history.get(r.nr)?.at(-1)?.lap ?? 0))) return last;
+  const most = Math.max(...list.map((s) => s.standings.length));
+  if (last.standings.length >= most && top(last) >= far - 1 && last.standings.every((r) => r.laps >= (history.get(r.nr)?.at(-1)?.lap ?? 0))) return last;
   if (far < 10) return last;
   const best = new Map<number, RaceSnapshot["standings"][number]>();
   for (const s of list) for (const r of s.standings) if (r.laps >= (best.get(r.nr)?.laps ?? -1)) best.set(r.nr, r);
@@ -304,7 +305,9 @@ function completeStand(list: RaceSnapshot[], history: Map<number, LapPoint[]>): 
   return {
     ...src,
     race: { ...src.race, lapsToGo: lapsTotal ? Math.min(lapsToGo ?? lapsTotal, Math.max(0, lapsTotal - lead)) : lapsToGo },
-    standings: standings.map((r) => ({ ...r, lapsDown: lead - r.laps })),
+    standings: standings
+      .sort((a, b) => b.laps - a.laps || (a.time ?? Infinity) - (b.time ?? Infinity))
+      .map((r, i) => ({ ...r, pos: i + 1, lapsDown: lead - r.laps })),
   };
 }
 
@@ -348,7 +351,8 @@ export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): Race
   const current = rawCurrent ? fix(rawCurrent) : null;
   const leaderLaps = current?.standings.reduce((mx, s) => Math.max(mx, s.laps), 0) ?? 0;
   // Vergelijk met de laatste stand van een eerdere kopronde, niet met de vorige (deel)update
-  const prevRaw = [...withStand].reverse().find((s) => Math.max(0, ...s.standings.map((r) => r.laps)) < leaderLaps);
+  const most = Math.max(0, ...withStand.map((s) => s.standings.length));
+  const prevRaw = [...withStand].reverse().find((s) => s.standings.length >= most && Math.max(0, ...s.standings.map((r) => r.laps)) < leaderLaps);
   const previous = prevRaw ? fix(prevRaw) : null;
 
   const allRiders = snapshots.flatMap((s) => s.riders);
