@@ -186,26 +186,39 @@ export function frontLead(history: Map<number, LapPoint[]>, minGap = 1) {
   }));
   const last = [...history.values()].map((l) => l.at(-1)?.lap ?? 0);
   const out: { lap: number; voorsprong: number; kopgroep: number }[] = [];
+  const split = (ts: number[]) => ts.reduce<number[][]>((g, t, i) => {
+    if (i === 0 || t - ts[i - 1] >= minGap) g.push([t]); else g[g.length - 1].push(t);
+    return g;
+  }, []);
+  const largest = (g: number[][]) => g.reduce((b, x) => (x.length > b.length ? x : b), g[0]);
   let prev = { voorsprong: 0, size: 0 };
   for (const [lap, ts] of [...byLap.entries()].sort((a, b) => a[0] - b[0])) {
     // Alleen wie toen nog reed telt mee; uitgestapte rijders maken het veld kleiner
     const racing = last.filter((x) => x >= lap - 2).length;
     if (ts.length < Math.max(5, racing / 2)) continue;
     ts.sort((a, b) => a - b);
-    const groups: number[][] = [[ts[0]]];
-    for (let i = 1; i < ts.length; i++) {
-      if (ts[i] - ts[i - 1] >= minGap) groups.push([ts[i]]);
-      else groups[groups.length - 1].push(ts[i]);
+
+    if (prev.voorsprong > 10) {
+      // De kopgroep is al weg: splits op het grootste gat. Aan beide kanten genoeg rijders, zodat één
+      // foute tijd of een losse achterblijver niet als groep telt
+      const min = Math.min(3, prev.size);
+      let cut = 0;
+      for (let i = min; i <= ts.length - 3; i++) if (!cut || ts[i] - ts[i - 1] > ts[cut] - ts[cut - 1]) cut = i;
+      if (cut && ts[cut] - ts[cut - 1] >= 5) {
+        const voorsprong = +(largest(split(ts.slice(cut)))[0] - largest(split(ts.slice(0, cut)))[0]).toFixed(2);
+        out.push({ lap, voorsprong, kopgroep: cut });
+        prev = { voorsprong, size: cut };
+        continue;
+      }
+      // Alleen de koplopers zijn langs (of er rijdt niemand meer achter): geen voorsprong te bepalen
+      if (ts.length <= prev.size + 3) continue;
     }
+
+    const groups = split(ts);
     const front = groups[0];
-    const behind = groups.slice(1).reduce<number[]>((b, g) => (g.length > b.length ? g : b), []);
-    // Een grote groep vooraan is het peloton zelf, tenzij de kopgroep al duidelijk weg was en niet
-    // ineens veel groter werd (dan is hij ingelopen): door uitvallers wordt de kopgroep vanzelf de meerderheid
-    const away = prev.voorsprong > 10 && front.length <= Math.max(prev.size * 1.5, prev.size + 3);
-    const complete = ts.length >= racing * 0.9;
-    if (away && behind.length < 2 && !complete) continue; // de achtervolgers zijn deze ronde nog niet langs
-    const none = behind.length < (away ? 2 : 1) || (front.length >= ts.length / 2 && !away);
-    const voorsprong = none ? 0 : +(behind[0] - ts[0]).toFixed(2);
+    // Zit de helft of meer vooraan, dan is dat het peloton zelf; anders is het de grootste groep daarachter
+    const none = groups.length === 1 || front.length >= ts.length / 2;
+    const voorsprong = none ? 0 : +(largest(groups.slice(1))[0] - ts[0]).toFixed(2);
     out.push({ lap, voorsprong, kopgroep: none ? 0 : front.length });
     prev = { voorsprong, size: front.length };
   }
