@@ -202,8 +202,9 @@ export function frontLead(history: Map<number, LapPoint[]>, minGap = 1) {
     // Een grote groep vooraan is het peloton zelf, tenzij de kopgroep al duidelijk weg was en niet
     // ineens veel groter werd (dan is hij ingelopen): door uitvallers wordt de kopgroep vanzelf de meerderheid
     const away = prev.voorsprong > 10 && front.length <= Math.max(prev.size * 1.5, prev.size + 3);
-    if (away && behind.length < 2) continue; // de achtervolgers zijn deze ronde nog niet langs
-    const none = !behind.length || (front.length >= ts.length / 2 && !away);
+    const complete = ts.length >= racing * 0.9;
+    if (away && behind.length < 2 && !complete) continue; // de achtervolgers zijn deze ronde nog niet langs
+    const none = behind.length < (away ? 2 : 1) || (front.length >= ts.length / 2 && !away);
     const voorsprong = none ? 0 : +(behind[0] - ts[0]).toFixed(2);
     out.push({ lap, voorsprong, kopgroep: none ? 0 : front.length });
     prev = { voorsprong, size: front.length };
