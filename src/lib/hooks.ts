@@ -146,8 +146,14 @@ export interface TvSync {
   setDelay: (s: number) => void;
   /** Geschatte racetijd op dit moment, zonder vertraging */
   raceNow: () => number;
-  /** Eerste passage per ronde, oplopend */
-  leaderPasses: { lap: number; time: number }[];
+  /** Eerste passage per ronde, oplopend; `expected` = nog niet binnen, geschat uit het tempo */
+  leaderPasses: { lap: number; time: number; expected?: boolean }[];
+  /** Stelt de vertraging in: op kloktijd `wall` (s) kwam de kop op tv over de finish in ronde `lap` */
+  match: (wall: number, lap: number) => void;
+  /** Er is gesynct op een ronde waarvan de echte passage nog moet binnenkomen */
+  pending: boolean;
+  /** Seconden sinds de laatste ontvangen passage, in racetijd */
+  behind: () => number;
 }
 
 /** Racetijd min kloktijd (s). De snelst binnengekomen stand van de laatste veertig geeft de beste schatting. */
@@ -392,8 +398,43 @@ export function useRace(track: string, mode: Mode, pollMs: number) {
       return { lap, time: ts.length > 5 && ts[1] - ts[0] > 20 ? ts[1] : ts[0] };
     });
   }, [history]);
-  const sync: TvSync | null = offset == null ? null : { delay, setDelay, raceNow: () => Date.now() / 1000 + offset, leaderPasses };
-  return { ...model, feed, server, sync };
+  const setRounded = (s: number) => setDelay(Math.round(Math.min(300, Math.max(0, s)) * 2) / 2);
+  // Bij een storing loopt de bron achter op tv. Koppel dan aan de verwachte passage en zet hem recht zodra de echte er is.
+  const [waiting, setWaiting] = useState<{ wall: number; lap: number; key: string } | null>(null);
+  useEffect(() => {
+    if (!waiting || offset == null) return;
+    if (waiting.key !== key) { setWaiting(null); return; }
+    const real = leaderPasses.find((p) => p.lap === waiting.lap);
+    if (real) { setRounded(waiting.wall + offset - real.time); setWaiting(null); }
+  });
+  const lastPass = leaderPasses.at(-1);
+  const withExpected = (): TvSync["leaderPasses"] => {
+    if (!lastPass || offset == null) return leaderPasses;
+    const recent = leaderPasses.slice(-9);
+    const steps = recent.slice(1).flatMap((p, i) => (p.lap === recent[i].lap + 1 ? [p.time - recent[i].time] : [])).sort((a, b) => a - b);
+    const pace = steps[steps.length >> 1] ?? model.current?.stats.avgLap ?? 30;
+    const total = model.current?.race.lapsTotal ?? Infinity, now = Date.now() / 1000 + offset;
+    const extra: TvSync["leaderPasses"] = [];
+    for (let k = 1; k <= 12 && lastPass.lap + k <= total && lastPass.time + k * pace <= now; k++) extra.push({ lap: lastPass.lap + k, time: lastPass.time + k * pace, expected: true });
+    return [...leaderPasses, ...extra];
+  };
+  const sync: TvSync | null = offset == null ? null : {
+    delay, setDelay: (s) => { setWaiting(null); setRounded(s); }, pending: !!waiting,
+    raceNow: () => Date.now() / 1000 + offset,
+    behind: () => (lastPass ? Date.now() / 1000 + offset - lastPass.time : 0),
+    leaderPasses: withExpected(),
+    match: (wall, lap) => {
+      const p = withExpected().find((x) => x.lap === lap);
+      if (!p) return;
+      setRounded(wall + offset - p.time);
+      setWaiting(p.expected ? { wall, lap, key } : null);
+    },
+  };
+  // Afgelopen: de winnaar is ruim een minuut binnen (in de race zoals hij getoond wordt, dus met tv-vertraging mee)
+  const first = model.current?.standings[0], laps = model.current?.race.lapsTotal;
+  const ended = mode === "live" && !!first && !!laps && first.laps >= laps && first.time != null
+    && Date.now() / 1000 + (offset ?? 0) - (active ? delay : 0) - first.time > 75;
+  return { ...model, feed, server, sync, ended };
 }
 
 /**
@@ -460,6 +501,14 @@ export function buildModel(snapshots: RaceSnapshot[], passages: Passage[], cutof
   if (rawCurrent && cutoff != null) {
     const r = rewind(rawCurrent, history, cutoff);
     rawCurrent = r.snapshot; history = r.history; ahead = r.ahead;
+  }
+  // De bron verhoogt het totaal na de finish soms met één ronde; wie het oude totaal heeft gereden, is klaar
+  if (rawCurrent?.race.lapsTotal) {
+    const count = new Map<number, number>();
+    for (const s of withStand) if (s.race.lapsTotal) count.set(s.race.lapsTotal, (count.get(s.race.lapsTotal) ?? 0) + 1);
+    const usual = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const top = Math.max(0, ...rawCurrent.standings.map((r) => r.laps));
+    if (usual && rawCurrent.race.lapsTotal === usual + 1 && top === usual) rawCurrent = { ...rawCurrent, race: { ...rawCurrent.race, lapsTotal: usual, lapsToGo: 0 } };
   }
   const current = rawCurrent ? fix(rawCurrent) : null;
   const leaderLaps = current?.standings.reduce((mx, s) => Math.max(mx, s.laps), 0) ?? 0;

@@ -45,6 +45,7 @@ export function useAgenda() {
   const [tracks, setTracks] = useState<Tracks | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [sourceDown, setSourceDown] = useState(false);
+  const [done, setDone] = useState<Set<string>>(new Set()); // gefinishte marathons: baan + starttijd
   useEffect(() => {
     let on = true;
     const fail = (src: string) => (e: Error) => { shared = null; if (on) setErrors((x) => [...x, `${src}: ${e.message}`]); };
@@ -52,14 +53,20 @@ export function useAgenda() {
     l.isu.then((x) => on && setIsu(x), fail("ISU"));
     l.knsb.then((x) => on && setKnsb(x), fail("KNSB"));
     // Meteen onze eigen opname tonen; de livelijst vervangt die zodra hij er is, en blijft het anders proberen
-    fetchRecordedTracks().then((x) => on && setTracks((t) => t ?? x), () => {});
+    const recorded = () => fetchRecordedTracks().then((x) => {
+      if (!on) return;
+      setTracks((t) => t ?? x);
+      setDone(new Set(x.filter((t) => t.done).map((t) => `${t.id}|${Date.parse(t.date)}`)));
+    }, () => {});
+    void recorded();
+    const check = setInterval(() => { if (!document.hidden) void recorded(); }, 60_000);
     let again: ReturnType<typeof setTimeout> | undefined;
     const marathons = (p: Promise<Tracks>) => p.then(
       (x) => { if (on) { setTracks(x); setSourceDown(false); } },
       () => { if (!on) return; setSourceDown(true); again = setTimeout(() => { const t = loadTracks(); if (shared) shared.tracks = t; marathons(t); }, 30_000); },
     );
     marathons(l.tracks);
-    return () => { on = false; clearTimeout(again); };
+    return () => { on = false; clearTimeout(again); clearInterval(check); };
   }, []);
 
   const items = useMemo<Item[]>(() => {
@@ -77,12 +84,12 @@ export function useAgenda() {
       if (!t.date) continue;
       const d = new Date(t.date);
       out.push({
-        key: `lm-${t.id}`, kind: "marathon", start: d, end: new Date(d.getTime() + 3 * 3600_000), last: d,
+        key: `lm-${t.id}`, kind: "marathon", start: d, end: new Date(done.has(`${t.id}|${d.getTime()}`) ? Math.min(Date.now() - 1, d.getTime() + 3 * 3600_000) : d.getTime() + 3 * 3600_000), last: d,
         title: t.name ?? t.id, where: t.id, tags: t.category ? [t.category] : [], href: `/${encodeURIComponent(t.id)}`,
       });
     }
     return out.sort((a, b) => a.start.getTime() - b.start.getTime());
-  }, [isu, knsb, tracks]);
+  }, [isu, knsb, tracks, done]);
 
   const now = Date.now();
   return {

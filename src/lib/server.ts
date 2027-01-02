@@ -24,7 +24,7 @@ export interface ServerRace {
 }
 
 export async function fetchServerRace(track: string, signal?: AbortSignal): Promise<ServerRace | null> {
-  const r = await fetch(`${SD_READ_URL}?track=${encodeURIComponent(track)}`, { signal });
+  const r = await fetch(`${SD_READ_URL}?track=${encodeURIComponent(track)}`, { signal, cache: "no-store" });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const body = (await r.json()) as ReadResponse;
@@ -54,7 +54,11 @@ export async function fetchServerRace(track: string, signal?: AbortSignal): Prom
 export async function fetchRecordedTracks() {
   const r = await fetch(`${SD_READ_URL}?list=1`);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const rows = (await r.json()) as { track: string; title: string | null; category: string | null; starts_at: string }[];
+  const rows = (await r.json()) as { track: string; title: string | null; category: string | null; starts_at: string; laps_total: number | null; laps_recorded: number | null }[];
   const seen = new Set<string>();
-  return rows.filter((x) => !seen.has(x.track) && seen.add(x.track)).map((x) => ({ id: x.track, name: x.title, category: x.category, date: new Date(x.starts_at).toISOString() }));
+  return rows.filter((x) => !seen.has(x.track) && seen.add(x.track)).map((x) => ({
+    id: x.track, name: x.title, category: x.category, date: new Date(x.starts_at).toISOString(),
+    // De bron telt na de finish soms één ronde bij het totaal op
+    done: x.laps_total != null && x.laps_total > 5 && (x.laps_recorded ?? 0) >= x.laps_total - 1,
+  }));
 }

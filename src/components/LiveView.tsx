@@ -23,15 +23,16 @@ interface Props {
   onToggleFollow: (nr: number) => void;
   live?: boolean;
   delay?: number;
+  ended?: boolean;
 }
 
-export function LiveView({ m, follow, onToggleFollow, live = true, delay, inline }: Props & { inline?: React.ReactNode }) {
+export function LiveView({ m, follow, onToggleFollow, live = true, delay, ended, inline }: Props & { inline?: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <RaceHero m={m} />
+        <RaceHero m={m} ended={ended} />
         {inline}
-        <TrackView m={m} follow={follow} live={live} delay={delay} />
+        <TrackView m={m} follow={follow} live={live} delay={delay} ended={ended} />
       </div>
       <Card>
         <CardTitle right={<span className="text-xs text-ink-2">Tik op een rijder om te volgen</span>}>Koerssituatie</CardTitle>
@@ -81,7 +82,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
   );
 }
 
-function RaceHero({ m }: { m: RaceModel }) {
+function RaceHero({ m, ended }: { m: RaceModel; ended?: boolean }) {
   const r = m.current!.race;
   const leaderLaps = m.current!.standings[0]?.laps ?? 0;
   const total = r.lapsTotal ?? 0;
@@ -90,15 +91,15 @@ function RaceHero({ m }: { m: RaceModel }) {
     <Card className="p-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="text-sm text-ink-2">Nog te gaan</div>
+          <div className="text-sm text-ink-2">{ended ? "Afgelopen, gereden" : "Nog te gaan"}</div>
           <div className="tabular text-7xl font-bold leading-none @xl:text-8xl">
-            {r.lapsToGo ?? "–"}
-            <span className="ml-2 text-2xl font-medium text-ink-2">/ {total || "?"} ronden</span>
+            {ended ? total : r.lapsToGo ?? "–"}
+            <span className="ml-2 text-2xl font-medium text-ink-2">{ended ? "ronden" : `/ ${total || "?"} ronden`}</span>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-right">
           <span className="text-xs text-ink-2">Duur</span>
-          <span className="text-xs text-ink-2">Leider</span>
+          <span className="text-xs text-ink-2">{ended ? "Winnaar" : "Leider"}</span>
           <span className="tabular text-2xl font-semibold">{fmtTime(r.duration, 0)}</span>
           <span className="text-2xl font-semibold">{m.shortOf.get(m.current!.standings[0]?.nr) ?? "–"}</span>
         </div>

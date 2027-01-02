@@ -122,7 +122,7 @@ function groupRows(rows: Standing[], minGap: number): RaceGroup[] {
     let kind: GroupKind;
     if (i === 0) kind = "kop";
     else if (i === pelotonIdx && members.length >= 5) kind = "peloton";
-    else if (i < pelotonIdx) kind = "achtervolging";
+    else if (i < pelotonIdx || (i === pelotonIdx && first.lapsDown === 0)) kind = "achtervolging";
     else kind = first.lapsDown > raw[pelotonIdx][0].lapsDown ? "gelost" : "achter";
 
     let label: string;

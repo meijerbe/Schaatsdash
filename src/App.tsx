@@ -75,19 +75,23 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
   const age = useAge(race.current?.capturedAt);
   const r = race.current?.race;
 
-  // Midden in een race langer dan een minuut geen passage: de bron hapert, ook als de verbinding open staat
+  // Midden in een race lang geen passage: de bron hapert, ook als de verbinding open staat
   const delay = mode === "live" ? race.sync?.delay ?? 0 : 0;
+  // Langer dan anderhalve ronde geen enkele passage is niet normaal. Met tv-vertraging zit er nog een buffer tussen.
+  const patience = 1000 * (Math.max(45, 1.5 * (race.current?.stats.avgLap ?? 30)) + delay);
   const silent = race.current ? Date.now() - Date.parse(race.current.capturedAt) : 0;
   const midRace = !!race.current && (race.current.race.lapsToGo ?? 0) > 0 && (race.current.standings[0]?.laps ?? 0) > 0;
-  const stalled = midRace && silent > 75_000 + delay * 1000 && silent < 3 * 3600_000;
+  const ended = race.ended;
+  const stalled = midRace && !ended && silent > patience && silent < 3 * 3600_000;
   // Geen livebron, maar onze eigen opname is vers: dan gewoon als live tonen
-  const recorded = mode === "live" && midRace && silent < 75_000 + delay * 1000 && feed.status !== "live" && feed.status !== "fallback";
-  const isLive = mode === "live" && !stalled && (feed.status === "live" || feed.status === "fallback" || recorded);
+  const recorded = mode === "live" && midRace && silent < patience && feed.status !== "live" && feed.status !== "fallback";
+  const isLive = mode === "live" && !ended && !stalled && (feed.status === "live" || feed.status === "fallback" || recorded);
   return (
     <Page
       title={r?.title ?? track}
       meta={<>
         {mode === "demo" ? <Pill tone="warn">Demo, opgenomen stand</Pill>
+          : ended ? <Pill>Afgelopen</Pill>
           : stalled ? <Pill tone="warn">Bron hapert, {age}</Pill>
           : recorded ? <Pill tone="live">Live via opname, {age}</Pill>
           : feed.status === "live" ? <Pill tone="live">Live, {age}</Pill>
@@ -104,7 +108,7 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
         </select>
         <Tabs<View> value={view} onChange={setView}
           items={[{ value: "live", label: "Live" }, { value: "analyse", label: "Analyse" }, { value: "stand", label: "Stand" }, { value: "ploegen", label: "Ploegen" }]} />
-        {mode === "live" && race.sync && <Button onClick={() => setSyncing((x) => !x)} aria-expanded={syncing}><Tv className="size-4" />{delay ? `Tv: ${delay} s later` : "Gelijk met tv"}</Button>}
+        {mode === "live" && race.sync && !ended && <Button onClick={() => setSyncing((x) => !x)} aria-expanded={syncing}><Tv className="size-4" />{delay ? `Tv: ${delay} s later` : "Gelijk met tv"}</Button>}
         <Menu>
           <Button onClick={() => setImporting(true)}><ClipboardPaste className="size-4" />Stand plakken</Button>
           <a href={sourceUrl(track)} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-surface-2"><ExternalLink className="size-4" />Bron openen</a>
@@ -121,7 +125,7 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
       </>}
       foot={<>Data: livemarathon.schaatsen.nl (KNSB). {race.snapshots.length} stand(en) vastgelegd voor deze wedstrijd. Rondesnelheden op basis van 400 m.</>}
     >
-      {mode === "live" && ((feed.status === "error" && !recorded) || stalled) && (
+      {mode === "live" && !ended && ((feed.status === "error" && !recorded) || stalled) && (
         <Card className="border-s4/50 text-sm">
           <b>De livebron van de KNSB reageert niet.</b>{" "}
           {race.current ? <>Dit is de laatste stand, van {new Date(race.current.capturedAt).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}. </> : null}
@@ -129,7 +133,7 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
         </Card>
       )}
 
-      {syncing && race.sync && <SyncPanel sync={race.sync} total={race.current?.race.lapsTotal ?? null} onClose={() => setSyncing(false)} />}
+      {syncing && race.sync && !ended && <SyncPanel sync={race.sync} total={race.current?.race.lapsTotal ?? null} onClose={() => setSyncing(false)} />}
 
       {!race.current ? (
         <Card className="grid place-items-center gap-3 py-16 text-center">
@@ -138,7 +142,7 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
         </Card>
       ) : (
         <WithRail rail={view === "ploegen" ? null : <LiveRail m={race} follow={follow} onToggleFollow={toggleFollow} />}>
-          {(inline) => view === "live" ? <LiveView m={race} follow={follow} onToggleFollow={toggleFollow} live={isLive} delay={delay} inline={inline} />
+          {(inline) => view === "live" ? <LiveView m={race} follow={follow} onToggleFollow={toggleFollow} live={isLive} delay={delay} ended={ended} inline={inline} />
             : view === "analyse" ? <div className="grid gap-4"><Suspense fallback={<Card>Grafieken laden…</Card>}><AnalyseView m={race} followList={followList} /></Suspense>{inline}</div>
             : view === "stand" ? <StandView m={race} follow={follow} onToggleFollow={toggleFollow} />
             : <TeamsView m={race} />}
