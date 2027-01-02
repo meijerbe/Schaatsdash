@@ -77,13 +77,16 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
   const silent = race.current ? Date.now() - Date.parse(race.current.capturedAt) : 0;
   const midRace = !!race.current && (race.current.race.lapsToGo ?? 0) > 0 && (race.current.standings[0]?.laps ?? 0) > 0;
   const stalled = midRace && silent > 75_000 && silent < 3 * 3600_000;
-  const isLive = mode === "live" && !stalled && (feed.status === "live" || feed.status === "fallback");
+  // Geen livebron, maar onze eigen opname is vers: dan gewoon als live tonen
+  const recorded = mode === "live" && midRace && silent < 75_000 && feed.status !== "live" && feed.status !== "fallback";
+  const isLive = mode === "live" && !stalled && (feed.status === "live" || feed.status === "fallback" || recorded);
   return (
     <Page
       title={r?.title ?? track}
       meta={<>
         {mode === "demo" ? <Pill tone="warn">Demo, opgenomen stand</Pill>
           : stalled ? <Pill tone="warn">Bron hapert, {age}</Pill>
+          : recorded ? <Pill tone="live">Live via opname, {age}</Pill>
           : feed.status === "live" ? <Pill tone="live">Live, {age}</Pill>
           : feed.status === "fallback" ? <Pill tone="live">Live via server, {age}</Pill>
           : feed.status === "connecting" ? <Pill>Verbinden…</Pill>
@@ -114,7 +117,7 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
       </>}
       foot={<>Data: livemarathon.schaatsen.nl (KNSB). {race.snapshots.length} stand(en) vastgelegd voor deze wedstrijd. Rondesnelheden op basis van 400 m.</>}
     >
-      {mode === "live" && (feed.status === "error" || stalled) && (
+      {mode === "live" && ((feed.status === "error" && !recorded) || stalled) && (
         <Card className="border-s4/50 text-sm">
           <b>De livebron van de KNSB reageert niet.</b>{" "}
           {race.current ? <>Dit is de laatste stand, van {new Date(race.current.capturedAt).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}. </> : null}

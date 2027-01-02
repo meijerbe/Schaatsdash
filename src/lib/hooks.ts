@@ -230,7 +230,7 @@ function useServerRace(track: string, enabled: boolean, live: boolean) {
     setStatus("loading");
     void load();
     let n = 0;
-    const t = setInterval(() => { if (!document.hidden && (!liveRef.current || ++n % 4 === 0)) void load(); }, 15_000);
+    const t = setInterval(() => { if (!document.hidden && (!liveRef.current || ++n % 10 === 0)) void load(); }, 6_000);
     return () => { ac.abort(); clearInterval(t); };
   }, [track, enabled]);
   return { data, status };
@@ -362,12 +362,21 @@ export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): Race
   const groups = current ? deriveGroups(current.standings) : [];
   const groupOf = new Map<number, RaceGroup>();
   groups.forEach((g) => g.members.forEach((m) => groupOf.set(m.nr, g)));
-  const prevPos = new Map(previous?.standings.map((s) => [s.nr, s.pos]) ?? []);
+  // Plaatswisselingen per volledige ronde: de laatste ronde die (bijna) iedereen in koers gereden heeft,
+  // tegenover de ronde ervoor. Midden in een ronde is de volgorde een mix van oude en nieuwe passages.
   const posDelta = new Map<number, number>();
-  current?.standings.forEach((s) => {
-    const p = prevPos.get(s.nr);
-    if (p != null && !isOut(s, current.standings[0])) posDelta.set(s.nr, p - s.pos);
-  });
+  const racing = current?.standings.filter((s) => !isOut(s, current.standings[0])) ?? [];
+  const timesAt = (lap: number) => racing.flatMap((s) => {
+    const t = history.get(s.nr)?.find((p) => p.lap === lap)?.time;
+    return t != null ? [{ nr: s.nr, t }] : [];
+  }).sort((a, b) => a.t - b.t);
+  for (let lap = leaderLaps; lap > 1 && lap > leaderLaps - 5; lap--) {
+    const now = timesAt(lap), before = timesAt(lap - 1);
+    if (now.length < racing.length * 0.9 || before.length < racing.length * 0.9) continue;
+    const old = new Map(before.map((x, i) => [x.nr, i]));
+    now.forEach((x, i) => { const o = old.get(x.nr); if (o != null) posDelta.set(x.nr, o - i); });
+    break;
+  }
 
   return {
     snapshots, current, previous, groups, groupOf, shortOf: shortNames(current?.standings ?? []), sponsorOf, posDelta, history,
