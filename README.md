@@ -191,3 +191,8 @@ vergelijkbare rijders (de 7 dichtstbijzijnde PR/eindtijden, geschaald naar dezel
 
 - Nummers met een letter (B98 naast 98) zijn intern `letter × 10000 + nummer`; `bib()` toont ze weer. De opname bewaart ze als 9000+; `server.ts` koppelt die op naam.
 - `isOut` (derive.ts): minstens twee ronden achter en ruim twee ronden niet langsgekomen = "Uit koers". Gelosten en uitstappers staan niet op de baan of in de rondetijdgrafiek, tenzij gevolgd en nog in koers.
+
+## Gelijk met tv en terugzakken
+
+- **Gelijk met tv** (`SyncPanel`, `rewind` in `lib/hooks.ts`): tv en streams lopen achter. Tik als de kop op tv over de finish komt en kies de ronde; het dashboard bouwt de race dan op uit de passages tot dat moment. De vertraging staat in `localStorage` (`sd-tv-delay`).
+- **Terugzakken** (`findGuests` in `lib/derive.ts`): wie twee passages op rij samen met een groep over de streep komt met minder ronden, staat bij die groep als "rijdt mee". Een losse trage ronde vooraf (> 1,25× en > 8 s boven zijn mediaan) maakt er "teruggezakt" van.

@@ -4,7 +4,7 @@ import { db, saveLive, type Passage } from "./db";
 import { fetchLive } from "./source";
 import { fetchServerRace, type ServerRace } from "./server";
 import { DdpClient, toSnapshot, toTracks } from "./livemarathon";
-import { correctGaps, deriveGroups, deriveLapHistory, deriveTeams, isOut, type LapPoint, type RaceGroup } from "./derive";
+import { correctGaps, groupsOnIce, deriveLapHistory, deriveTeams, isOut, type LapPoint, type RaceGroup } from "./derive";
 import { shortNames } from "./format";
 import { isPreviousRace, raceKey, type RaceSnapshot } from "./schema";
 import { BREDA_DEMO } from "@/data/breda-demo";
@@ -471,9 +471,9 @@ export function buildModel(snapshots: RaceSnapshot[], passages: Passage[], cutof
   const allRiders = snapshots.flatMap((s) => s.riders);
   const sponsorOf = new Map(allRiders.map((r) => [r.nr, r.sponsor]));
   const riders = [...new Map(allRiders.map((r) => [r.nr, r])).values()];
-  const groups = current ? deriveGroups(current.standings) : [];
+  const groups = current ? groupsOnIce(current.standings, history) : [];
   const groupOf = new Map<number, RaceGroup>();
-  groups.forEach((g) => g.members.forEach((m) => groupOf.set(m.nr, g)));
+  groups.forEach((g) => { g.members.forEach((m) => groupOf.set(m.nr, g)); g.guests?.forEach((x) => groupOf.set(x.rider.nr, g)); });
   // Plaatswisselingen per volledige ronde: de laatste ronde die (bijna) iedereen in koers gereden heeft,
   // tegenover de ronde ervoor. Midden in een ronde is de volgorde een mix van oude en nieuwe passages.
   const posDelta = new Map<number, number>();

@@ -10,6 +10,72 @@ export interface RaceGroup {
   lapsDown: number;
   /** Achterstand van de eerste rijder in de groep op de leider (s); null bij ronde-achterstand */
   gap: number | null;
+  /** Rijders die op het ijs in deze groep rijden, maar op de teller een of meer ronden minder hebben */
+  guests?: Guest[];
+}
+
+export interface Guest {
+  rider: Standing;
+  /** Ronden minder dan de groep */
+  down: number;
+  /** Ronde waarin hij zich liet terugzakken; null = gewoon gedubbeld en aangehaakt */
+  droppedAt: number | null;
+}
+
+/**
+ * Terugzakken: een rijder laat zich (bijna) een ronde inlopen om in een groep achter hem, of in een kopgroep die
+ * hem inhaalt, ploeggenoten te helpen. Op de teller zit hij dan een ronde achter, op het ijs rijdt hij mee.
+ * Herkenning: bij zijn laatste passages kwam hij samen met die groep over de streep, met een ronde minder.
+ * Een losse, veel langzamere ronde kort daarvoor maakt er terugzakken van in plaats van gedubbeld worden.
+ */
+export function findGuests(groups: RaceGroup[], standings: Standing[], history: Map<number, LapPoint[]>): Map<RaceGroup, Guest[]> {
+  const found = new Map<RaceGroup, Guest[]>();
+  const taken = new Set<number>();
+  for (const g of groups) {
+    if (g.kind === "gelost") continue;
+    // Passages van de groep per ronde
+    const span = new Map<number, [number, number]>();
+    for (const r of g.members) for (const p of (history.get(r.nr) ?? []).slice(-6)) {
+      if (p.time == null) continue;
+      const s = span.get(p.lap);
+      span.set(p.lap, s ? [Math.min(s[0], p.time), Math.max(s[1], p.time)] : [p.time, p.time]);
+    }
+    const inGroup = new Set(g.members.map((r) => r.nr));
+    const list: Guest[] = [];
+    for (const r of standings) {
+      if (inGroup.has(r.nr) || taken.has(r.nr) || isOut(r, standings[0])) continue;
+      const own = history.get(r.nr) ?? [];
+      const last = own.slice(-3).reverse();
+      for (const down of [1, 2, 3]) {
+        const seen = last.flatMap((p) => { const s = span.get(p.lap + down); return s && p.time != null ? [p.time >= s[0] - 0.8 && p.time <= s[1] + 1.5] : []; });
+        if (seen.length < 2 || !seen[0] || !seen[1]) continue;
+        const laps = own.slice(-25).filter((p) => p.lapTime != null);
+        const mid = laps.map((p) => p.lapTime!).sort((a, b) => a - b)[laps.length >> 1] ?? 30;
+        const slow = laps.findLast((p) => p.lapTime! > mid * 1.25 && p.lapTime! > mid + 8);
+        list.push({ rider: r, down, droppedAt: slow?.lap ?? null });
+        break;
+      }
+    }
+    // Rijdt de kopgroep door het hele peloton heen, dan is niet het peloton te gast: dan alleen wie zich liet zakken
+    const keep = list.length > Math.max(3, g.members.length / 2) ? list.filter((x) => x.droppedAt != null) : list;
+    if (keep.length && keep.length <= Math.max(6, g.members.length)) { found.set(g, keep); keep.forEach((x) => taken.add(x.rider.nr)); }
+  }
+  return found;
+}
+
+/** Groepen met rijders die op een ronde achterstand meerijden bij de groep waar ze op het ijs zitten. */
+export function groupsOnIce(standings: Standing[], history: Map<number, LapPoint[]>): RaceGroup[] {
+  const first = deriveGroups(standings);
+  const guests = findGuests(first, standings, history);
+  if (!guests.size) return first;
+  const away = new Set([...guests.values()].flat().map((x) => x.rider.nr));
+  const groups = deriveGroups(standings.filter((r) => !away.has(r.nr)));
+  for (const [host, list] of guests) {
+    const nrs = new Set(host.members.filter((r) => !away.has(r.nr)).map((r) => r.nr));
+    const g = groups.find((x) => x.members.some((r) => nrs.has(r.nr)));
+    if (g) g.guests = [...(g.guests ?? []), ...list];
+  }
+  return groups;
 }
 
 /**

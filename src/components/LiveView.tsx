@@ -206,6 +206,21 @@ function GroupRow({ g, follow, onToggleFollow, posDelta, names }: {
           </button>
         ))}
       </div>
+      {g.guests?.length ? (
+        <div className="mt-3 border-t border-line pt-2">
+          <p className="mb-1.5 text-xs text-ink-2">Rijdt mee met minder ronden</p>
+          <div className="flex flex-wrap gap-1.5">
+            {g.guests.map(({ rider: r, down, droppedAt }) => (
+              <button key={r.nr} onClick={() => onToggleFollow(r.nr)}
+                className={cn("inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-dashed px-2 text-sm", follow.has(r.nr) ? "border-accent bg-accent/15 font-semibold" : "border-line hover:bg-surface-2")}>
+                <span className="tabular text-xs text-ink-2">{bib(r.nr)}</span>
+                {names.get(r.nr) ?? r.name}
+                <span className="text-xs text-ink-2">−{down} rnd, {droppedAt != null ? `teruggezakt in ronde ${droppedAt}` : "gedubbeld"}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
