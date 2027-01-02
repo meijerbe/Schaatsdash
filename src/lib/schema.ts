@@ -45,6 +45,8 @@ export const RaceInfoSchema = z.object({
   duration: z.number().nullable(),
   /** Rondelengte in meters (natuurijs kan veel langer zijn dan 400) */
   lapLength: z.number().nullable().optional(),
+  /** Geplande start (ISO) */
+  startsAt: z.string().nullable().optional(),
 });
 
 export const RaceStatsSchema = z.object({
@@ -71,6 +73,16 @@ export type Rider = z.infer<typeof RiderSchema>;
 export type RaceInfo = z.infer<typeof RaceInfoSchema>;
 export type RaceStats = z.infer<typeof RaceStatsSchema>;
 export type RaceSnapshot = z.infer<typeof RaceSnapshotSchema>;
+
+/**
+ * De baan krijgt eerst de naam van de volgende wedstrijd en pas later een lege stand. Een stand waarin langer
+ * is gereden dan er sinds de start verstreken is, hoort dus nog bij de vorige wedstrijd (20 min speling).
+ */
+export function isPreviousRace(s: RaceSnapshot, startsAt = s.race.startsAt): boolean {
+  if (!startsAt) return false;
+  const elapsed = (Date.parse(s.capturedAt) - Date.parse(startsAt)) / 1000;
+  return s.standings.some((r) => r.time != null && r.time > elapsed + 1200);
+}
 
 /** Sleutel van een wedstrijd: baan + titel + subtitel (categorie/datum). */
 export function raceKey(r: RaceInfo): string {

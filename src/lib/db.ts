@@ -35,6 +35,13 @@ db.version(2).stores({
   passages: "[raceKey+nr+lap], raceKey",
 });
 
+// Eenmalig: onder het NK voor de mannen stond lokaal nog de eindstand van de vrouwen. De opname vult alles aan.
+db.version(3).stores({}).upgrade(async (tx) => {
+  const key = "Heerenveen | Heerenveen - NK Marathon 2027 | Mannen Senioren - NK Marathon - 2-1-2027";
+  await tx.table("snapshots").where({ raceKey: key }).delete();
+  await tx.table("passages").where("raceKey").equals(key).delete();
+});
+
 /**
  * Live-opslag: per rijder per ronde één passage, en per kopronde één (steeds bijgewerkte) stand.
  * Houdt de opslag klein (±100 standen per wedstrijd) terwijl elke passage bewaard blijft.

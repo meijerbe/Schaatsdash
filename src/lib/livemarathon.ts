@@ -182,6 +182,7 @@ export function toSnapshot(cols: Collections, track: string): RaceSnapshot | nul
     source: "live",
     race: {
       track,
+      startsAt: raceDate,
       title: str(info?.naam) ? `${track} - ${info!.naam}` : track,
       subtitle: info
         ? [info.categorie, info.competitie, raceDate && new Date(raceDate).toLocaleDateString("nl-NL")].filter(Boolean).join(" - ")

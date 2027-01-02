@@ -6,7 +6,7 @@ import { fetchServerRace, type ServerRace } from "./server";
 import { DdpClient, toSnapshot, toTracks } from "./livemarathon";
 import { correctGaps, deriveGroups, deriveLapHistory, deriveTeams, isOut, type LapPoint, type RaceGroup } from "./derive";
 import { shortNames } from "./format";
-import { raceKey, type RaceSnapshot } from "./schema";
+import { isPreviousRace, raceKey, type RaceSnapshot } from "./schema";
 import { BREDA_DEMO } from "@/data/breda-demo";
 
 export function useStored<T>(key: string, initial: T) {
@@ -156,7 +156,7 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
     let debounce: ReturnType<typeof setTimeout> | undefined;
     let poll: ReturnType<typeof setTimeout> | undefined;
     const ac = new AbortController();
-    const handle = (snap: RaceSnapshot) => { setLive(snap); void saveLive(snap).catch(() => {}); };
+    const handle = (snap: RaceSnapshot) => { if (isPreviousRace(snap)) return; setLive(snap); void saveLive(snap).catch(() => {}); };
 
     setStatus("connecting");
     setError(null);
@@ -259,7 +259,8 @@ export function useRace(track: string, mode: Mode, pollMs: number) {
     if (!all.length) return [];
     // Alleen de meest recente wedstrijd op deze baan
     const key = raceKey(all[all.length - 1].race);
-    return all.filter((s) => raceKey(s.race) === key);
+    const start = server.data && raceKey(server.data.snapshot.race) === key ? server.data.startsAt : undefined;
+    return all.filter((s) => raceKey(s.race) === key && !isPreviousRace(s, s.race.startsAt ?? start));
   }, [mode, stored, track, feed.live, server.data]);
 
   const key = snapshots.length ? raceKey(snapshots[snapshots.length - 1].race) : "";
