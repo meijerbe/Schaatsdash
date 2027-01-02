@@ -14,7 +14,7 @@ const span = (i: Item) => {
 
 /** Kalender: marathons (per baan de ingeplande of laatste wedstrijd), ISU-toernooien en KNSB-langebaan. */
 export function CalendarView({ go }: { go: (hash: string) => void }) {
-  const { live, upcoming, recent, errors, loading } = useAgenda();
+  const { live, upcoming, recent, errors, loading, loadingMarathons, sourceDown } = useAgenda();
   const [kind, setKind] = useState<Kind>("alles");
   const pick = (l: Item[]) => l.filter((i) => kind === "alles" || (kind === "marathon") === (i.kind === "marathon"));
   const now = pick(live), past = pick(recent);
@@ -31,7 +31,8 @@ export function CalendarView({ go }: { go: (hash: string) => void }) {
       foot="Marathons staan er pas in als livemarathon.schaatsen.nl ze heeft klaargezet, vaak kort vooraf. Langebaan komt uit de seizoenskalenders van ISU en KNSB."
     >
       {errors.length > 0 && <Card className="text-sm text-bad">Niet alles kon worden opgehaald. {errors.join(". ")}</Card>}
-      <WithRail rail={<RailBlock title="Afgelopen twee weken">{past.length ? <List items={past} go={go} compact /> : <p className="text-sm text-ink-2">{loading ? "Laden…" : "Geen wedstrijden."}</p>}</RailBlock>}>
+      {sourceDown && kind !== "langebaan" && <Card className="text-sm">De livebron van de KNSB reageert niet. Je ziet de marathons die wij al hadden opgenomen; we blijven het proberen.</Card>}
+      <WithRail rail={<RailBlock title="Afgelopen twee weken">{past.length ? <List items={past} go={go} compact /> : <p className="text-sm text-ink-2">{loading || (loadingMarathons && kind === "marathon") ? "Laden…" : "Geen wedstrijden."}</p>}</RailBlock>}>
         {(inline) => (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
             {now.length > 0 && (
@@ -49,7 +50,8 @@ export function CalendarView({ go }: { go: (hash: string) => void }) {
               </section>
             )}
             {loading && <p className="text-sm text-ink-2">Kalender laden…</p>}
-            {!loading && !months.size && <p className="text-sm text-ink-2">Geen komende wedstrijden in deze selectie.</p>}
+            {!loading && loadingMarathons && kind === "marathon" && <p className="text-sm text-ink-2">Marathons laden…</p>}
+            {!loading && !months.size && !now.length && !(loadingMarathons && kind === "marathon") && <p className="text-sm text-ink-2">Geen komende wedstrijden in deze selectie.</p>}
             <div className="grid items-start gap-x-6 gap-y-6 @3xl:grid-cols-2">
               {[...months].map(([m, l]) => <section key={m} className="min-w-0"><h2 className="mb-1 text-base font-bold first-letter:uppercase">{m}</h2><List items={l} go={go} /></section>)}
             </div>

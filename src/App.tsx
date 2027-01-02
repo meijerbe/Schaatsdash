@@ -73,12 +73,17 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
   const age = useAge(race.current?.capturedAt);
   const r = race.current?.race;
 
-  const isLive = mode === "live" && (feed.status === "live" || feed.status === "fallback");
+  // Midden in een race langer dan een minuut geen passage: de bron hapert, ook als de verbinding open staat
+  const silent = race.current ? Date.now() - Date.parse(race.current.capturedAt) : 0;
+  const midRace = !!race.current && (race.current.race.lapsToGo ?? 0) > 0 && (race.current.standings[0]?.laps ?? 0) > 0;
+  const stalled = midRace && silent > 75_000 && silent < 3 * 3600_000;
+  const isLive = mode === "live" && !stalled && (feed.status === "live" || feed.status === "fallback");
   return (
     <Page
       title={r?.title ?? track}
       meta={<>
         {mode === "demo" ? <Pill tone="warn">Demo, opgenomen stand</Pill>
+          : stalled ? <Pill tone="warn">Bron hapert, {age}</Pill>
           : feed.status === "live" ? <Pill tone="live">Live, {age}</Pill>
           : feed.status === "fallback" ? <Pill tone="live">Live via server, {age}</Pill>
           : feed.status === "connecting" ? <Pill>Verbinden…</Pill>
@@ -109,9 +114,11 @@ function MarathonPage({ track, go }: { track: string; go: (h: string) => void })
       </>}
       foot={<>Data: livemarathon.schaatsen.nl (KNSB). {race.snapshots.length} stand(en) vastgelegd voor deze wedstrijd. Rondesnelheden op basis van 400 m.</>}
     >
-      {mode === "live" && feed.status === "error" && (
+      {mode === "live" && (feed.status === "error" || stalled) && (
         <Card className="border-s4/50 text-sm">
-          <b>Geen live-verbinding.</b> {feed.error} Laatste opgeslagen stand blijft staan; je kunt ook de stand plakken.
+          <b>De livebron van de KNSB reageert niet.</b>{" "}
+          {race.current ? <>Dit is de laatste stand, van {new Date(race.current.capturedAt).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}. </> : null}
+          We blijven het proberen; je hoeft niet te verversen.
         </Card>
       )}
 

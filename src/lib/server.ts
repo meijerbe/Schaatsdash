@@ -49,3 +49,12 @@ export async function fetchServerRace(track: string, signal?: AbortSignal): Prom
   }));
   return { snapshot, passages, startsAt: body.race.starts_at };
 }
+
+/** Opgenomen wedstrijden als banenlijst: reserve voor de kalender als de KNSB-bron niet reageert. */
+export async function fetchRecordedTracks() {
+  const r = await fetch(`${SD_READ_URL}?list=1`);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const rows = (await r.json()) as { track: string; title: string | null; category: string | null; starts_at: string }[];
+  const seen = new Set<string>();
+  return rows.filter((x) => !seen.has(x.track) && seen.add(x.track)).map((x) => ({ id: x.track, name: x.title, category: x.category, date: new Date(x.starts_at).toISOString() }));
+}

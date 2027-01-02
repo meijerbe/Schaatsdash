@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { listEvents, TAG_LABEL, type IsuEvent, type Src } from "./isu";
 import { fetchTracks } from "./livemarathon";
+import { fetchRecordedTracks } from "./server";
 
 export interface Item {
   key: string;
@@ -43,14 +44,22 @@ export function useAgenda() {
   const [knsb, setKnsb] = useState<IsuEvent[] | null>(null);
   const [tracks, setTracks] = useState<Tracks | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
+  const [sourceDown, setSourceDown] = useState(false);
   useEffect(() => {
     let on = true;
     const fail = (src: string) => (e: Error) => { shared = null; if (on) setErrors((x) => [...x, `${src}: ${e.message}`]); };
     const l = load();
     l.isu.then((x) => on && setIsu(x), fail("ISU"));
     l.knsb.then((x) => on && setKnsb(x), fail("KNSB"));
-    l.tracks.then((x) => on && setTracks(x), fail("Marathon"));
-    return () => { on = false; };
+    // Meteen onze eigen opname tonen; de livelijst vervangt die zodra hij er is, en blijft het anders proberen
+    fetchRecordedTracks().then((x) => on && setTracks((t) => t ?? x), () => {});
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const marathons = (p: Promise<Tracks>) => p.then(
+      (x) => { if (on) { setTracks(x); setSourceDown(false); } },
+      () => { if (!on) return; setSourceDown(true); again = setTimeout(() => { const t = loadTracks(); if (shared) shared.tracks = t; marathons(t); }, 30_000); },
+    );
+    marathons(l.tracks);
+    return () => { on = false; clearTimeout(again); };
   }, []);
 
   const items = useMemo<Item[]>(() => {
@@ -77,7 +86,8 @@ export function useAgenda() {
 
   const now = Date.now();
   return {
-    errors, loading: !isu && !knsb && !tracks && errors.length < 3,
+    errors, sourceDown,
+    loading: !isu && !knsb && !tracks && errors.length < 2, loadingMarathons: !tracks && !sourceDown,
     live: items.filter((i) => i.start.getTime() <= now && i.end.getTime() >= now),
     upcoming: items.filter((i) => i.start.getTime() > now),
     recent: items.filter((i) => i.end.getTime() < now && i.end.getTime() > now - 14 * DAY).reverse(),

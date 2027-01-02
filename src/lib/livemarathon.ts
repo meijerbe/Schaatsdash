@@ -48,6 +48,9 @@ export class DdpClient {
     this.ws?.close();
   }
 
+  /** Verbinding opnieuw opbouwen (bv. als de server wel open is maar niets stuurt) */
+  restart() { this.ws?.close(); }
+
   private open() {
     this.o.onStatus?.("connecting");
     const ws = new WebSocket(this.o.url ?? LM_URL);

@@ -151,9 +151,10 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
   useEffect(() => {
     setLive(null);
     if (!enabled) { setStatus("idle"); return; }
-    let ready = false;
+    // "Binnen" = er zijn echt documenten ontvangen; de server kan open zijn en toch niets sturen
+    let data = false, done = false;
     let debounce: ReturnType<typeof setTimeout> | undefined;
-    let poll: ReturnType<typeof setInterval> | undefined;
+    let poll: ReturnType<typeof setTimeout> | undefined;
     const ac = new AbortController();
     const handle = (snap: RaceSnapshot) => { setLive(snap); void saveLive(snap).catch(() => {}); };
 
@@ -163,11 +164,15 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
       track,
       url: import.meta.env.VITE_LM_WS_URL || undefined,
       onStatus: (st, detail) => {
-        if (st === "ready") { ready = true; setStatus("live"); setError(null); }
-        if (st === "closed" && ready) setStatus("connecting");
+        if (st === "closed" && data) { data = false; setStatus("connecting"); waitForData(); }
         if (st === "error" && detail) setError(detail);
       },
       onChange: (cols) => {
+        if (!cols.get("tracks")?.size && !cols.get("stand")?.size) return;
+        data = true;
+        clearTimeout(poll);
+        setStatus("live");
+        setError(null);
         clearTimeout(debounce);
         debounce = setTimeout(() => {
           setTracks(toTracks(cols));
@@ -177,17 +182,27 @@ function useLiveFeed(track: string, enabled: boolean, pollMs: number) {
       },
     }).start();
 
-    const fallback = setTimeout(() => {
-      if (ready) return;
-      client.stop();
-      setStatus("fallback");
-      const tick = () =>
-        fetchLive(track, ac.signal).then(handle, (e: Error) => { if (e.name !== "AbortError") { setStatus("error"); setError(e.message); } });
-      tick();
-      poll = setInterval(tick, pollMs);
-    }, 10_000);
+    // Blijft data uit, dan via de server proberen, terwijl de websocket op de achtergrond blijft herproberen
+    function waitForData() {
+      clearTimeout(poll);
+      poll = setTimeout(tick, 10_000);
+    }
+    async function tick() {
+      if (data || done) return;
+      let ok = false;
+      try {
+        const snap = await fetchLive(track, ac.signal);
+        ok = true;
+        if (!data && !done) { handle(snap); setStatus("fallback"); setError(null); }
+      } catch (e) {
+        if (!data && !done) { setStatus("error"); setError((e as Error).message); }
+      }
+      if (!data && !done) poll = setTimeout(tick, ok ? pollMs : 15_000);
+    }
+    waitForData();
+    const watchdog = setInterval(() => { if (!data) client.restart(); }, 25_000);
 
-    return () => { client.stop(); clearTimeout(debounce); clearTimeout(fallback); clearInterval(poll); ac.abort(); };
+    return () => { done = true; client.stop(); clearTimeout(debounce); clearTimeout(poll); clearInterval(watchdog); ac.abort(); };
   }, [track, enabled, pollMs]);
 
   return { status, error, live, tracks };
@@ -261,6 +276,34 @@ export function useRace(track: string, mode: Mode, pollMs: number) {
   return { ...model, feed, server };
 }
 
+/**
+ * De laatste stand, maar nooit met minder ronden dan al gezien. Bij een storing stuurt de bron soms een
+ * half gevulde of leeggemaakte stand; per rijder geldt dan de verste bekende passage. In de eerste vijf
+ * minuten niet: dan kan het een echte herstart zijn.
+ */
+function completeStand(list: RaceSnapshot[], history: Map<number, LapPoint[]>): RaceSnapshot | null {
+  const last = list.at(-1);
+  if (!last) return null;
+  const top = (s: RaceSnapshot) => Math.max(0, ...s.standings.map((r) => r.laps));
+  const far = Math.max(...list.map(top));
+  if (top(last) >= far - 1 && last.standings.every((r) => r.laps >= (history.get(r.nr)?.at(-1)?.lap ?? 0))) return last;
+  if (far < 10) return last;
+  const best = new Map<number, RaceSnapshot["standings"][number]>();
+  for (const s of list) for (const r of s.standings) if (r.laps >= (best.get(r.nr)?.laps ?? -1)) best.set(r.nr, r);
+  const standings = [...best.values()].map((r) => {
+    const p = history.get(r.nr)?.at(-1);
+    return p && p.lap > r.laps ? { ...r, laps: p.lap, time: p.time, lastLap: p.lapTime } : r;
+  });
+  const lead = Math.max(...standings.map((r) => r.laps));
+  const src = [...list].reverse().find((s) => top(s) === far) ?? last;
+  const { lapsTotal, lapsToGo } = src.race;
+  return {
+    ...src,
+    race: { ...src.race, lapsToGo: lapsTotal ? Math.min(lapsToGo ?? lapsTotal, Math.max(0, lapsTotal - lead)) : lapsToGo },
+    standings: standings.map((r) => ({ ...r, lapsDown: lead - r.laps })),
+  };
+}
+
 export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): RaceModel {
   // Rondehistorie: uit snapshots, aangevuld met live vastgelegde passages
   const history = deriveLapHistory(snapshots);
@@ -278,7 +321,7 @@ export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): Race
   // gepasseerd zijn als een ronde achter.
   const fix = (s: RaceSnapshot): RaceSnapshot => ({ ...s, standings: correctGaps(s.standings, history) });
   const withStand = snapshots.filter((s) => s.standings.length);
-  const rawCurrent = withStand.at(-1) ?? null;
+  const rawCurrent = completeStand(withStand, history);
   const current = rawCurrent ? fix(rawCurrent) : null;
   const leaderLaps = current?.standings.reduce((mx, s) => Math.max(mx, s.laps), 0) ?? 0;
   // Vergelijk met de laatste stand van een eerdere kopronde, niet met de vorige (deel)update

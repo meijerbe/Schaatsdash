@@ -173,7 +173,7 @@ export function lapTempo(history: Map<number, LapPoint[]>, minRiders = 5) {
 
 /**
  * Voorsprong per ronde: per ronde de passages op tijd sorteren, groepen splitsen bij gaten ≥ minGap,
- * en de achterstand van de kop van de grootste groep (het peloton) op de eerste passage nemen.
+ * en de achterstand van de kop van het peloton op de eerste passage nemen.
  * Alleen rondes waarin minstens de helft van het veld gepasseerd is.
  */
 export function frontLead(history: Map<number, LapPoint[]>, minGap = 1) {
@@ -195,7 +195,9 @@ export function frontLead(history: Map<number, LapPoint[]>, minGap = 1) {
         if (ts[i] - ts[i - 1] >= minGap) groups.push([ts[i]]);
         else groups[groups.length - 1].push(ts[i]);
       }
-      const pel = groups.reduce((b, g) => (g.length > b.length ? g : b), groups[0]);
+      // Zit de helft of meer vooraan, dan is er geen voorsprong; anders is het peloton de grootste groep
+      // daarachter (ook als de kopgroep zelf groter is dan de brokken van een uiteengevallen peloton)
+      const pel = groups[0].length >= ts.length / 2 || groups.length === 1 ? groups[0] : groups.slice(1).reduce((b, g) => (g.length > b.length ? g : b));
       return { lap, voorsprong: +(pel[0] - ts[0]).toFixed(2), kopgroep: groups[0] === pel ? 0 : groups[0].length };
     });
 }
