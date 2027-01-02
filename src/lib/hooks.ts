@@ -4,7 +4,7 @@ import { db, saveLive, type Passage } from "./db";
 import { fetchLive } from "./source";
 import { fetchServerRace, type ServerRace } from "./server";
 import { DdpClient, toSnapshot, toTracks } from "./livemarathon";
-import { correctGaps, deriveGroups, deriveLapHistory, deriveTeams, type LapPoint, type RaceGroup } from "./derive";
+import { correctGaps, deriveGroups, deriveLapHistory, deriveTeams, isOut, type LapPoint, type RaceGroup } from "./derive";
 import { shortNames } from "./format";
 import { raceKey, type RaceSnapshot } from "./schema";
 import { BREDA_DEMO } from "@/data/breda-demo";
@@ -361,7 +361,7 @@ export function buildModel(snapshots: RaceSnapshot[], passages: Passage[]): Race
   const posDelta = new Map<number, number>();
   current?.standings.forEach((s) => {
     const p = prevPos.get(s.nr);
-    if (p != null) posDelta.set(s.nr, p - s.pos);
+    if (p != null && !isOut(s, current.standings[0])) posDelta.set(s.nr, p - s.pos);
   });
 
   return {
